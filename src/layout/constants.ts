@@ -5,8 +5,8 @@ import type { Node, PanelKind } from './model';
 export const BOARD_MARGIN = 16;
 /** Below this the board does not shrink; the narrow arrangement takes over (design 5.1). */
 export const BOARD_FLOOR = 320;
-/** The wizard and settings column is at least this wide. */
-export const SIDE_MIN_WIDTH = 360;
+/** The setup wizard's column is at least this wide; settings take the header's as it is. */
+export const WIZARD_MIN_WIDTH = 360;
 /** The untouched default splits its column in two above this width (design 5.2). */
 export const TWO_COLUMN_WIDTH = 760;
 /** The narrow arrangement shows one tab at a time and bottom navigation below this width. */

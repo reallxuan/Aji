@@ -37,9 +37,9 @@ const hideable = (): PanelRef[] =>
   );
 
 /** The 布局 menu's state and choices (design 5.3), wherever it is shown. */
-function useLayoutChoices(sideOpen: boolean) {
+function useLayoutChoices() {
   const { t } = useTranslation();
-  const { drawn, setLayout } = useDrawnLayout(sideOpen);
+  const { drawn, setLayout } = useDrawnLayout();
   const shown = panelsOf(drawn.root);
   return {
     preset: drawn.preset,
@@ -61,7 +61,7 @@ function useLayoutChoices(sideOpen: boolean) {
 /** The 布局 submenu of the game menu: presets, a checkbox per panel, and 恢复默认. */
 export function LayoutMenuItems() {
   const { t } = useTranslation();
-  const choices = useLayoutChoices(false);
+  const choices = useLayoutChoices();
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger className="gap-2.5">
@@ -107,7 +107,7 @@ export function LayoutMenuItems() {
  */
 export function LayoutSettings() {
   const { t } = useTranslation();
-  const choices = useLayoutChoices(true);
+  const choices = useLayoutChoices();
   return (
     <>
       <div className={SETTINGS_ROW}>

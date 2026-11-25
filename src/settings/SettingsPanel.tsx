@@ -26,6 +26,7 @@ import { useWizardStore } from '../setup/wizardStore';
 import { getInstalled, removeUnused, restartEngine, stopEngine } from '../transport/api';
 import type { ActiveSummary } from '../transport/generated/ActiveSummary';
 import { useDeviceStore } from '../device/deviceStore';
+import { usePanelWidth } from '../layout/usePanelWidth';
 import {
   INTERFACE_SCALES,
   MAX_REPLAY_SECONDS,
@@ -41,6 +42,7 @@ import { LayoutSettings } from '../layout/LayoutMenu';
 import { BoardStyleControl, GrainStrengthControl } from './BoardStyleControl';
 import { CacheRow } from './CacheRow';
 import { PanelTitle } from './NoticeView';
+import { OptionSelect, OptionsAsSelect, useOptionsAsSelect } from './OptionSelect';
 import { RulesControl } from './RulesControl';
 import { SETTINGS_LABEL, SETTINGS_ROW } from './rowClasses';
 import { useSettingsStore } from './settingsStore';
@@ -70,6 +72,9 @@ const FIELDS: DiscField[] = ['winrate', 'scoreLead', 'visits'];
 /** The rules control with the settings page's label column. */
 const RULES_LAYOUT = 'settings';
 
+/** From this column width, at 100 % interface scale, three options fit side by side. */
+const OPTIONS_WIDTH = 360;
+
 const toMain = () => usePanelStore.getState().show('main');
 const toAbout = () => usePanelStore.getState().show('about');
 const setUpAgain = () => {
@@ -77,8 +82,22 @@ const setUpAgain = () => {
   useWizardStore.getState().openWizard(true);
 };
 
-/** Settings (mockup S): every change applies at once, with no Save button and no restart. */
+/**
+ * The settings page, in the column the layout gives it: under 360 px (scaled), a choice of three
+ * or more options shows as a select. In the narrow arrangement's full-width sheet the width is 0.
+ */
 export function SettingsPanel() {
+  const width = usePanelWidth();
+  const scale = useDeviceStore((s) => s.settings.interfaceScale);
+  return (
+    <OptionsAsSelect.Provider value={width > 0 && width < (OPTIONS_WIDTH * scale) / 100}>
+      <SettingsPage />
+    </OptionsAsSelect.Provider>
+  );
+}
+
+/** Settings (mockup S): every change applies at once, with no Save button and no restart. */
+function SettingsPage() {
   const { t, i18n } = useTranslation();
   const transport = useTransport();
   const stored = useSettingsStore((s) => s.settings);
@@ -477,7 +496,7 @@ function Row({
   );
 }
 
-/** A segmented control: one of a few options. */
+/** A segmented control: one of a few options; a select in a narrow column. */
 function Choice<T extends string>({
   label,
   value,
@@ -491,6 +510,17 @@ function Choice<T extends string>({
   disabled: boolean;
   onChange(value: T): void;
 }) {
+  const asSelect = useOptionsAsSelect(options);
+  if (asSelect)
+    return (
+      <OptionSelect
+        label={label}
+        value={value}
+        options={options}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    );
   return (
     <ToggleGroup
       type="single"
