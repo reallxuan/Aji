@@ -13,6 +13,28 @@
 
 **Spec:** [M4 part 2 design](../specs/2026-11-26-p2-m4-shortcuts-design.md), approved by the owner on 2026-11-26. Mockup: [`docs/design/mockups/p2-m4/shortcuts.html`](../../design/mockups/p2-m4/shortcuts.html). Section numbers below (6.3 and so on) are the design's.
 
+**Status:** Built on 2026-11-26, except the items under Outstanding.
+- **Checks.** On the Mac: `cargo fmt --check`, clippy with `-D warnings`, 995 Rust tests, `pnpm lint`, `pnpm typecheck`, 1,163 TypeScript tests. No new dependency.
+- **Browser** (`pnpm dev`, `?scenario=analysing`, 1440 × 900, dark, English): the section and its groups, recording N for 试下 and its question, the key moving off 显示或隐藏手数, the overview from 查看全部快捷键 and Esc, a right click recorded for 上一手, and a bound right click on the board stepping back with no menu.
+- **Final review.** A fresh review of the whole branch found nothing critical and two important issues, each fixed with a test that failed first:
+  - a held command bound to a chord with a modifier stuck when the modifier came up first, and a held Ctrl chord ended on its own key repeats (holds are now keyed by the physical key, last through repeats, and end when ⌘ or Ctrl goes up);
+  - with the overview opened from a menu, board keys (Delete, the arrows) still acted unseen behind it (it now takes every key but Esc and its own).
+- **Deferred minors** (for Phase 2 planning):
+  - ↺ asks about one taken chord only, so a second command can lose a key unasked;
+  - with Settings open and the right button bound to a board command, a right click on the board gives neither the command nor the point menu;
+  - a middle or right click inside the point menu runs the bound chord;
+  - while picking a new point for the last move, a bound right click runs its command instead of cancelling;
+  - CapsLock, AltGraph, dead keys and the input method's `Process` can be recorded;
+  - recording Space does not swallow its key-up, which may press a focused button;
+  - macOS's predefined menu keys (⌘C, ⌘V, ⌘X, ⌘A, ⌘W, ⌃⌘F) are neither greyed nor refused;
+  - `pointercancel` does not end a button hold;
+  - a phone in landscape is not the narrow arrangement, so + waits for a key it cannot get (a click cancels);
+  - a hand-written stored chord in the wrong order shows but never fires;
+  - opened from the native menu over a dialog, the overview may sit under it.
+- **Outstanding:**
+  - the native Mac check (design 9), including 显示 → 快捷键一览 and whether the mouse back and forward buttons reach the page (design 6.4), skipped on the owner's word to keep building;
+  - the phone width in the browser.
+
 ## Global Constraints
 
 - Everything from Phase 1 and Phase 2 M1 to M4 part 1 still holds: interface text in both locales (`src/locales/zh-CN.json`, `src/locales/en.json`); no "·" in interface text (`src/i18n/parity.test.ts`); Conventional Commits ending `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; no new dependency.

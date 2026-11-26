@@ -138,3 +138,14 @@ On the Mac in `pnpm tauri dev`, both themes, desktop and phone width:
 - take N for 试下 and see the question; remove a default with × and see it gone from the overview and the menus; 全部恢复默认;
 - bind a key to 按住时显示快捷键, hold it, release; open the overview from 视图;
 - the mouse side buttons, if 6.4 found them delivered.
+
+## 10. Built
+
+Built on 2026-11-26 as designed; the plan's Status has the checks, the review and what is outstanding. Where the build differs from the sections above:
+
+- **4.** Right-click on the main board already did something in analysis: it opens the point's menu (回到这一手, 在这里试下, 停一手, 标记). Following 6.4, a bound right button replaces that menu for the mouse in analysis and scoring; Shift or Ctrl with the right button, a touch long press, or leaving the button unbound keep it.
+- **6.3.** On macOS the menu bar's keys show greyed on their own rows (打开棋谱… shows ⌘O) and in the overview, though the keymap never holds them there. Both questions and 全部恢复默认 are dialogs. A modifier pressed alone while recording is waited past. The section is read-only in the narrow arrangement when no pointer is fine.
+- **6.5.** 下第一推荐点 plays the candidate ranked 1, which is not always the first shown (the record's 实战 move can be listed too). 按住时显示快捷键 pressed again closes the overview.
+- **6.6.** The overview is a layer that takes no focus, so a held key's release still reaches Aji. Opened from a menu, it takes every key but Esc and its own while it shows. On the phone it rises from the bottom, like the console.
+- **6.7.** The in-page menus show the menu bar's keys on macOS as before, through the same lookup; the fixed `shortcut()` helper is gone.
+- **Held keys.** A held command ends by its physical key, so a chord whose modifier comes up first still ends, and ⌘ or Ctrl going up ends any hold (macOS keeps a key's release to itself while ⌘ is down).
