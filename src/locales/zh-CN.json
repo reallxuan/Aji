@@ -542,6 +542,17 @@
       "remove": "移除",
       "removeCurrent": "当前配置不能移除，请先切换",
       "name": "配置名字"
+    },
+    "shortcuts": {
+      "groups": {
+        "nav": "导航",
+        "analysis": "分析",
+        "edit": "编辑",
+        "view": "视图",
+        "file": "文件",
+        "engine": "引擎",
+        "help": "帮助"
+      }
     }
   },
   "game": {
@@ -733,7 +744,8 @@
     "size15": "15 路",
     "size16": "16 路",
     "size17": "17 路",
-    "size18": "18 路"
+    "size18": "18 路",
+    "shortcuts": "快捷键一览"
   },
   "layout": {
     "panels": {
@@ -830,6 +842,9 @@
         "next": "下一个引擎",
         "previous": "上一个引擎"
       }
+    },
+    "help": {
+      "shortcuts": "按住时显示快捷键"
     }
   },
   "screenshot": {
@@ -1050,6 +1065,10 @@
       "MouseMiddle": "中键",
       "MouseBack": "鼠标后退键",
       "MouseForward": "鼠标前进键"
+    },
+    "overview": {
+      "title": "快捷键一览",
+      "hint": "在 设置 → 快捷键 中修改"
     }
   }
 }

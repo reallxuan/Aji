@@ -19,6 +19,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
 import { useEstimateStore } from '../analysis/estimateStore';
+import { useOverviewStore } from '../commands/overviewStore';
 import { LayoutMenuItems } from '../layout/LayoutMenu';
 import { ScreenshotMenuItems } from './ScreenshotMenu';
 
@@ -87,6 +88,9 @@ export function ViewMenu({ touch = false }: { touch?: boolean }) {
           {t('menu.estimate')}
           <DropdownMenuShortcut>T</DropdownMenuShortcut>
         </DropdownMenuCheckboxItem>
+        <DropdownMenuItem onSelect={() => useOverviewStore.getState().toggle()}>
+          {t('menu.shortcuts')}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -119,6 +119,7 @@ pub struct Labels {
     pub clear_game: &'static str,
     pub final_scoring: &'static str,
     pub estimate: &'static str,
+    pub shortcuts: &'static str,
 }
 
 pub fn labels(language: MenuLanguage) -> Labels {
@@ -180,6 +181,7 @@ pub fn labels(language: MenuLanguage) -> Labels {
             clear_game: "整局",
             final_scoring: "终局点目",
             estimate: "形势判断",
+            shortcuts: "快捷键一览",
         },
         MenuLanguage::En => Labels {
             about: "About Aji",
@@ -252,6 +254,7 @@ pub fn labels(language: MenuLanguage) -> Labels {
             clear_game: "Whole Game",
             final_scoring: "Final Scoring",
             estimate: "Position Estimate",
+            shortcuts: "Shortcuts",
         },
     }
 }
@@ -439,12 +442,14 @@ pub fn build<R: Runtime>(
         )
         .build()?;
     // The estimate's key, T, is the interface's: a one-letter accelerator would fire while typing.
+    // The overview has no accelerator either: its key, if any, is the user's (M4 shortcuts 6.6).
     let view = SubmenuBuilder::new(app, l.view)
         .item(&layout.build()?)
         .item(&rotate.build()?)
         .item(&numbering)
         .separator()
         .item(&item(app, MenuAction::Estimate, l.estimate)?)
+        .item(&item(app, MenuAction::Shortcuts, l.shortcuts)?)
         .build()?;
     let clear = SubmenuBuilder::new(app, l.clear_analysis)
         .item(&item(app, MenuAction::ClearPosition, l.clear_position)?)
@@ -640,6 +645,7 @@ mod tests {
             l.clear_game,
             l.final_scoring,
             l.estimate,
+            l.shortcuts,
         ];
         all.extend(l.save_image);
         all.extend(l.copy_image);
@@ -713,9 +719,17 @@ mod tests {
             MenuAction::ClearGame,
             MenuAction::FinalScoring,
             MenuAction::Estimate,
+            MenuAction::Shortcuts,
         ] {
             assert_eq!(MenuAction::from_id(&action.id()), Some(action));
         }
         assert_eq!(MenuAction::AnalyseGame.id(), "analyseGame");
+        assert_eq!(MenuAction::Shortcuts.id(), "shortcuts");
+    }
+
+    #[test]
+    fn both_languages_label_the_shortcuts_overview() {
+        assert_eq!(labels(MenuLanguage::ZhCn).shortcuts, "快捷键一览");
+        assert_eq!(labels(MenuLanguage::En).shortcuts, "Shortcuts");
     }
 }

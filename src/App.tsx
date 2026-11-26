@@ -22,6 +22,7 @@ import { useDeviceSync } from './device/useDeviceSync';
 import { useDeviceStore } from './device/deviceStore';
 import { useInterfaceScale } from './settings/useInterfaceScale';
 import { SetupPanel } from './setup/SetupPanel';
+import { ShortcutsOverview } from './commands/ShortcutsOverview';
 import { useSetupProgress } from './setup/useSetupProgress';
 import { useWizardStore } from './setup/wizardStore';
 
@@ -87,6 +88,7 @@ export default function App() {
       />
       <SwitchConfirm />
       <AddEngineDialog />
+      <ShortcutsOverview />
     </>
   );
 }
