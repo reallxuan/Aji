@@ -509,6 +509,28 @@ describe('mouse chords and recording (M4 shortcuts)', () => {
     expect(useViewStore.getState().held).toBe(false);
   });
 
+  it('a held chord ends when its key comes up after its modifier', () => {
+    useDeviceStore.getState().update({ keymap: { 'Shift+?': 'candidates.peek' } });
+    mount();
+    fireEvent.keyDown(document.body, { key: '?', code: 'Slash', shiftKey: true });
+    expect(useViewStore.getState().held).toBe(true);
+    fireEvent.keyUp(document.body, { key: 'Shift', code: 'ShiftLeft' });
+    fireEvent.keyUp(document.body, { key: '/', code: 'Slash' });
+    expect(useViewStore.getState().held).toBe(false);
+  });
+
+  it('a held Ctrl chord lasts through its repeats, and ends with Ctrl', () => {
+    useDeviceStore.getState().update({ keymap: { 'Mod+K': 'candidates.peek' } });
+    mount({ os: 'windows' });
+    const down = { key: 'k', code: 'KeyK', ctrlKey: true };
+    fireEvent.keyDown(document.body, down);
+    fireEvent.keyDown(document.body, { ...down, repeat: true });
+    expect(useViewStore.getState().held).toBe(true);
+    // macOS keeps a ⌘ chord's own key-up to itself; the modifier's release ends the hold.
+    fireEvent.keyUp(document.body, { key: 'Control', code: 'ControlLeft' });
+    expect(useViewStore.getState().held).toBe(false);
+  });
+
   it('a key typed in a field runs nothing, even when bound', async () => {
     useDeviceStore.getState().update({ keymap: { A: 'nav.next' } });
     const { requests } = mount();

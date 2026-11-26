@@ -94,7 +94,8 @@ export function useKeyDispatcher(main: boolean): void {
   useEffect(() => () => setCommandContext(null), []);
 
   useEffect(() => {
-    // Held commands by key, and keys whose release must not reach a focused button.
+    // Held commands by physical key (its code: a key's character changes when a modifier goes up
+    // first), and keys whose release must not reach a focused button.
     const held = new Map<string, Command>();
     const handled = new Set<string>();
     const release = () => {
@@ -105,8 +106,10 @@ export function useKeyDispatcher(main: boolean): void {
     const mine = { state, held };
     live = mine;
 
+    const physical = (event: KeyboardEvent) => event.code || keyName(event.key);
     const onDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey) release();
+      // A ⌘ or Ctrl chord starting lets go of what was held; its own repeats do not.
+      if ((event.metaKey || event.ctrlKey) && !event.repeat) release();
       if (event.defaultPrevented || busy(event.target)) return;
       if (useKeymapStore.getState().recording) return;
       const { ctx, keymap, main } = state.current;
@@ -114,14 +117,16 @@ export function useKeyDispatcher(main: boolean): void {
       const command = id && COMMANDS.get(id);
       if (!command || (command.scope === 'main' && !main)) return;
       event.preventDefault();
-      const key = keyName(event.key);
+      const key = physical(event);
       handled.add(key);
       if (event.repeat && !command.repeats) return;
       if (command.kind === 'hold') held.set(key, command);
       command.run(ctx, 'down');
     };
     const onUp = (event: KeyboardEvent) => {
-      const key = keyName(event.key);
+      // macOS keeps a key's release to itself while ⌘ is down, so ⌘ or Ctrl going up ends holds.
+      if (event.key === 'Meta' || event.key === 'Control') release();
+      const key = physical(event);
       const command = held.get(key);
       if (command) {
         held.delete(key);
