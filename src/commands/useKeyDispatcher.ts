@@ -6,6 +6,7 @@ import { busy } from '../game/busy';
 import { useActionContext } from '../game/useActionContext';
 import { useFrameNavigate } from '../game/useFrameNavigate';
 import { chordOf, keyName, resolveKeymap } from './keymap';
+import { useKeymapStore } from './keymapStore';
 import {
   COMMANDS,
   type Command,
@@ -36,6 +37,44 @@ export function useRunCommand(): (id: CommandId, phase?: Phase) => void {
   );
 }
 
+type DispatchState = { ctx: CommandContext; keymap: Map<string, CommandId>; main: boolean };
+
+/** The mounted dispatcher's state and held commands, for chords that are not keys (mouse buttons). */
+let live: { state: { current: DispatchState }; held: Map<string, Command> } | null = null;
+
+/**
+ * Runs a chord from outside the keyboard (a mouse button on the board, M4 shortcuts design 6.4)
+ * under a key's rules: the `main` scope, and nothing while the editor records. A held command
+ * lasts until `releaseChord` or blur. Returns whether a command ran.
+ */
+export function runChord(chord: string, phase: Phase): boolean {
+  if (phase === 'up') {
+    releaseChord(chord);
+    return false;
+  }
+  if (!live || useKeymapStore.getState().recording) return false;
+  const { ctx, keymap, main } = live.state.current;
+  const id = keymap.get(chord);
+  const command = id && COMMANDS.get(id);
+  if (!command || (command.scope === 'main' && !main)) return false;
+  if (command.kind === 'hold') live.held.set(chord, command);
+  command.run(ctx, 'down');
+  return true;
+}
+
+/** Ends a chord's held command, if it holds one. */
+export function releaseChord(chord: string): void {
+  const command = live?.held.get(chord);
+  if (!live || !command) return;
+  live.held.delete(chord);
+  command.run(live.state.current.ctx, 'up');
+}
+
+/** Whether a chord runs anything in the mounted dispatcher's keymap. */
+export function chordBound(chord: string): boolean {
+  return live?.state.current.keymap.has(chord) ?? false;
+}
+
 /**
  * Every key goes through here (P2 M1 design 5.11): a chord is looked up in the keymap and runs
  * its command. Keys typed in a field, or in an open menu or dialog, run nothing. `main` is false
@@ -47,7 +86,7 @@ export function useKeyDispatcher(main: boolean): void {
   const ctx = useCommandContext();
   const overrides = useDeviceStore((s) => s.settings.keymap);
   const keymap = useMemo(() => resolveKeymap(ctx.os, overrides), [ctx.os, overrides]);
-  const state = useRef({ ctx, keymap, main });
+  const state = useRef<DispatchState>({ ctx, keymap, main });
   useLayoutEffect(() => {
     state.current = { ctx, keymap, main };
     setCommandContext(ctx);
@@ -63,9 +102,13 @@ export function useKeyDispatcher(main: boolean): void {
       held.clear();
     };
 
+    const mine = { state, held };
+    live = mine;
+
     const onDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey) release();
       if (event.defaultPrevented || busy(event.target)) return;
+      if (useKeymapStore.getState().recording) return;
       const { ctx, keymap, main } = state.current;
       const id = keymap.get(chordOf(event, ctx.os));
       const command = id && COMMANDS.get(id);
@@ -95,6 +138,7 @@ export function useKeyDispatcher(main: boolean): void {
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', release);
       release();
+      if (live === mine) live = null;
     };
   }, []);
 }

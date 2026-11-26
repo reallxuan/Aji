@@ -14,7 +14,16 @@ import { edit } from '../game/editActions';
 import { navigate } from '../game/actions';
 import { useActionContext } from '../game/useActionContext';
 import { useTreeStore } from '../game/treeStore';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShownCandidates } from '../analysis/useShownCandidates';
 import { nextRingPoint, sameMove } from '../analysis/candidates';
@@ -35,6 +44,9 @@ import { useScoringSync } from '../scoring/useScoringSync';
 import type { Move } from '../transport/generated/Move';
 import type { Point } from '../transport/generated/Point';
 import { useTransport } from '../transport/TransportProvider';
+import { useOs } from '../app/useOs';
+import { mouseChordOf } from '../commands/keymap';
+import { chordBound, releaseChord, runChord } from '../commands/useKeyDispatcher';
 import type { Rect } from './frameGeometry';
 import type { Layout } from './model';
 
@@ -261,17 +273,50 @@ export function MainBoard({
     setupEdit(ctx, () => ({ kind: 'moveStone', from, to }));
   const go = useFrameNavigate();
   const onSwipeStep = useCallback((forward: boolean) => stepLineOrGame(forward, go), [go]);
+  // Mouse buttons bound in the keymap (M4 shortcuts design 6.4). Only a mouse counts, so a touch
+  // long press keeps its menu; 标记 and 摆子 keep their right button whatever is bound.
+  const os = useOs();
+  const keepsRight = mode === 'markup' || mode === 'setup';
+  const lastPointer = useRef('mouse');
+  const ranButton = useRef<number | null>(null);
+  const onPointerDown = (event: ReactPointerEvent) => {
+    lastPointer.current = event.pointerType;
+    ranButton.current = null;
+    if (event.pointerType !== 'mouse' || (event.button === 2 && keepsRight)) return;
+    const chord = mouseChordOf(event.nativeEvent, os);
+    if (!chord || !runChord(chord, 'down')) return;
+    ranButton.current = event.button;
+    window.addEventListener('pointerup', () => releaseChord(chord), { once: true });
+  };
+  // A button that ran a command does nothing else: no middle-click scrolling, no history step.
+  const swallow = (event: ReactMouseEvent) => {
+    if (event.button !== 0 && ranButton.current === event.button) event.preventDefault();
+  };
+  const onContextMenu = (event: ReactMouseEvent) => {
+    if (lastPointer.current !== 'mouse' || keepsRight) return;
+    const chord = mouseChordOf(event.nativeEvent, os, 2);
+    if (!chord || !chordBound(chord)) return;
+    // A bound right button never shows a menu on the board, the browser's or the point's.
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   return (
     <div
       ref={boardArea}
       data-board
-      onPointerDownCapture={() => {
+      onPointerDownCapture={(event) => {
         gestureVisit.current = captureReplayVisit(ctx.transport);
         stopReplay();
+        onPointerDown(event);
       }}
+      onMouseDownCapture={swallow}
+      onMouseUpCapture={swallow}
       onClickCapture={stopReplay}
-      onContextMenuCapture={stopReplay}
+      onContextMenuCapture={(event) => {
+        stopReplay();
+        onContextMenu(event);
+      }}
       data-line={line ? 'shown' : undefined}
       className="absolute"
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}

@@ -29,10 +29,17 @@ export const MOUSE_BUTTONS: Readonly<
   Record<number, 'MouseMiddle' | 'MouseRight' | 'MouseBack' | 'MouseForward'>
 > = { 1: 'MouseMiddle', 2: 'MouseRight', 3: 'MouseBack', 4: 'MouseForward' };
 
-/** A mouse button as a chord, as in `Shift+MouseMiddle`; `null` for a button no chord names. */
-export function mouseChordOf(event: MouseEvent, os: OsKind | null): string | null {
-  const button = MOUSE_BUTTONS[event.button];
-  return button ? [...modifiers(event, os), button].join('+') : null;
+/**
+ * A mouse button as a chord, as in `Shift+MouseMiddle`; `null` for a button no chord names.
+ * `button` overrides the event's, for a `contextmenu` event, which is always the right button.
+ */
+export function mouseChordOf(
+  event: MouseEvent,
+  os: OsKind | null,
+  button = event.button,
+): string | null {
+  const name = MOUSE_BUTTONS[button];
+  return name ? [...modifiers(event, os), name].join('+') : null;
 }
 
 const MODIFIERS = ['Shift', 'Alt', 'Mod', 'Ctrl', 'Meta'] as const;
