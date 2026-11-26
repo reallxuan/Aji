@@ -1,11 +1,27 @@
 import type { OsKind } from '../transport/generated/OsKind';
-import { defaultKeymap, type Overrides, resolveKeymap } from './keymap';
+import { defaultKeymap, MENU_BAR_COMMANDS, type Overrides, resolveKeymap } from './keymap';
 import type { CommandId } from './registry';
 
 /** The chords bound to a command, in the keymap's order. */
 export function chordsFor(keymap: ReadonlyMap<string, CommandId>, id: CommandId): string[] {
   const chords: string[] = [];
   for (const [chord, command] of keymap) if (command === id) chords.push(chord);
+  return chords;
+}
+
+/**
+ * The chords a person can press for a command: its keymap chords and, on macOS, the menu bar's
+ * (which the page never sees, so the keymap does not hold them).
+ */
+export function shownChords(
+  keymap: ReadonlyMap<string, CommandId>,
+  os: OsKind | null,
+  id: CommandId,
+): string[] {
+  const chords = chordsFor(keymap, id);
+  if (os === 'macos')
+    for (const [chord, command] of MENU_BAR_COMMANDS)
+      if (command === id && !chords.includes(chord)) chords.push(chord);
   return chords;
 }
 

@@ -552,7 +552,25 @@
         "file": "File",
         "engine": "Engine",
         "help": "Help"
-      }
+      },
+      "title": "Shortcuts",
+      "note": "Press + then the key or mouse button you want. Keys apply on this device only.",
+      "recording": "Press a key…",
+      "add": "Add a key",
+      "remove": "Remove {{chord}}",
+      "restore": "Restore defaults",
+      "changed": "Changed",
+      "none": "None",
+      "taken": "{{chord}} is used by “{{other}}”.",
+      "takenDetail": "Given to “{{name}}”, “{{other}}” loses this key.",
+      "give": "Give to {{name}}",
+      "cancel": "Cancel",
+      "menuBar": "This key belongs to the menu bar.",
+      "reserved": "This key cannot be a shortcut.",
+      "restoreAll": "Restore all defaults",
+      "restoreAllBody": "Every shortcut goes back to its default.",
+      "viewAll": "Show all shortcuts",
+      "touchOnly": "Change them on a device with a keyboard"
     }
   },
   "game": {

@@ -54,6 +54,14 @@ describe('the shortcut overview (M4 shortcuts design 6.6)', () => {
     expect(within(overview()!).queryByText('上一手')).toBeNull();
   });
 
+  it('lists the menu bar keys on macOS', async () => {
+    mount({ os: 'macos' });
+    await settle();
+    act(() => useOverviewStore.getState().toggle());
+    const open = within(overview()!).getByText('打开棋谱…').closest('li')!;
+    expect([...open.querySelectorAll('kbd')].map((k) => k.textContent)).toEqual(['⌘O']);
+  });
+
   it('a held key shows it and its release hides it', async () => {
     useDeviceStore.getState().update({ keymap: { X: 'help.shortcuts' } });
     mount();

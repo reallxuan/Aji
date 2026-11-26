@@ -123,6 +123,16 @@ describe('SettingsPanel', () => {
     }));
   });
 
+  it('the shortcut section follows the engine section (M4 shortcuts design 6.3)', async () => {
+    mount();
+    await waitFor(() => expect(useSettingsStore.getState().settings).not.toBeNull());
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titles.slice(titles.indexOf('引擎'), titles.indexOf('引擎') + 2)).toEqual([
+      '引擎',
+      '快捷键',
+    ]);
+  });
+
   it('sets the replay interval, numbering window and opening position on this device', async () => {
     mount();
     await waitFor(() => expect(useSettingsStore.getState().settings).not.toBeNull());

@@ -552,7 +552,25 @@
         "file": "文件",
         "engine": "引擎",
         "help": "帮助"
-      }
+      },
+      "title": "快捷键",
+      "note": "点 + 后按下想用的键或鼠标键。按键只在这台设备上生效。",
+      "recording": "按下按键…",
+      "add": "添加按键",
+      "remove": "移除 {{chord}}",
+      "restore": "恢复默认",
+      "changed": "已修改",
+      "none": "无",
+      "taken": "{{chord}} 已用于「{{other}}」。",
+      "takenDetail": "改给「{{name}}」后，「{{other}}」就没有这个键了。",
+      "give": "改给{{name}}",
+      "cancel": "取消",
+      "menuBar": "这个键属于菜单栏。",
+      "reserved": "这个键不能用作快捷键。",
+      "restoreAll": "全部恢复默认",
+      "restoreAllBody": "所有快捷键都会恢复为默认。",
+      "viewAll": "查看全部快捷键",
+      "touchOnly": "请在有键盘的设备上修改"
     }
   },
   "game": {

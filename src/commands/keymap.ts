@@ -95,15 +95,16 @@ export function formatChord(chord: string, os: OsKind | null, t: TFunction): str
  * The chords macOS's menu bar answers before the page sees them, mirrored from
  * `src-tauri/src/platform/menu.rs` (a test keeps the two in step). ⌘Q is the system's.
  */
-export const MENU_BAR_CHORDS: ReadonlySet<string> = new Set([
-  'Mod+O',
-  'Mod+S',
-  'Shift+Mod+S',
-  'Mod+N',
-  'Mod+Z',
-  'Shift+Mod+Z',
-  'Shift+Mod+A',
+export const MENU_BAR_COMMANDS: ReadonlyMap<string, CommandId> = new Map([
+  ['Mod+N', 'file.new19'],
+  ['Mod+O', 'file.open'],
+  ['Mod+S', 'file.save'],
+  ['Shift+Mod+S', 'file.saveAs'],
+  ['Mod+Z', 'edit.undo'],
+  ['Shift+Mod+Z', 'edit.redo'],
+  ['Shift+Mod+A', 'analysis.game'],
 ]);
+export const MENU_BAR_CHORDS: ReadonlySet<string> = new Set(MENU_BAR_COMMANDS.keys());
 
 const NEVER_KEYS = new Set(['Escape', 'Tab', 'Shift', 'Control', 'Alt', 'Meta']);
 const MAC_SYSTEM = new Set(['Mod+Q', 'Mod+H', 'Mod+M']);

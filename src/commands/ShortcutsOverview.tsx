@@ -6,7 +6,7 @@ import { useDeviceStore } from '../device/deviceStore';
 import { useConsoleSheet } from '../engine/openConsole';
 import { GROUPS } from './groups';
 import { chordOf, formatChord, resolveKeymap } from './keymap';
-import { chordsFor } from './keymapEdits';
+import { shownChords } from './keymapEdits';
 import { COMMANDS } from './registry';
 import { useOverviewStore } from './overviewStore';
 
@@ -39,7 +39,7 @@ export function ShortcutsOverview() {
     return GROUPS.map(({ key, ids }) => ({
       key,
       rows: ids.flatMap((id) => {
-        const chords = chordsFor(keymap, id);
+        const chords = shownChords(keymap, os, id);
         const command = COMMANDS.get(id);
         return chords.length && command
           ? [{ id, label: t(command.labelKey), chords: chords.map((c) => formatChord(c, os, t)) }]
