@@ -43,6 +43,20 @@ it('without a menu bar, the 视图 button holds 布局 and 截图 (owner, 2026-1
   await waitFor(() => expect(stored().preset).toBe('four'));
 });
 
+it('the estimate item shows the key bound now (M4 shortcuts design 6.7)', async () => {
+  useDeviceStore.getState().update({ keymap: { T: null, E: 'estimate.toggle' } });
+  renderWithGame(<PanelHeader />, { os: 'windows' });
+  await act(async () => {});
+  let menu = await open('视图');
+  expect(within(menu).getByRole('menuitemcheckbox', { name: /形势判断/ })).toHaveTextContent('E');
+  await act(async () => fireEvent.keyDown(menu, { key: 'Escape' }));
+  act(() => useDeviceStore.getState().update({ keymap: { T: null } }));
+  menu = await open('视图');
+  expect(within(menu).getByRole('menuitemcheckbox', { name: /形势判断/ }).textContent).toBe(
+    '形势判断',
+  );
+});
+
 it('on the Mac the menu bar has them, so the header has no 视图 button', async () => {
   renderWithGame(<PanelHeader />, { os: 'macos' });
   await act(async () => {});

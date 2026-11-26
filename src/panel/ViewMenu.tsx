@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useEstimateStore } from '../analysis/estimateStore';
 import { useOverviewStore } from '../commands/overviewStore';
+import { useChordFor } from '../commands/useChordFor';
 import { LayoutMenuItems } from '../layout/LayoutMenu';
 import { ScreenshotMenuItems } from './ScreenshotMenu';
 
@@ -33,6 +34,7 @@ export function ViewMenu({ touch = false }: { touch?: boolean }) {
   const { t } = useTranslation();
   const numbers = useDeviceStore((s) => s.settings.moveNumbers);
   const estimate = useEstimateStore((s) => s.on);
+  const estimateKey = useChordFor('estimate.toggle');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -86,7 +88,7 @@ export function ViewMenu({ touch = false }: { touch?: boolean }) {
           onCheckedChange={() => useEstimateStore.getState().toggle()}
         >
           {t('menu.estimate')}
-          <DropdownMenuShortcut>T</DropdownMenuShortcut>
+          {estimateKey && <DropdownMenuShortcut>{estimateKey}</DropdownMenuShortcut>}
         </DropdownMenuCheckboxItem>
         <DropdownMenuItem onSelect={() => useOverviewStore.getState().toggle()}>
           {t('menu.shortcuts')}
