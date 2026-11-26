@@ -17,7 +17,8 @@ import type { OsKind } from '../transport/generated/OsKind';
 import type { Response } from '../transport/generated/Response';
 import { defaultKeymap } from './keymap';
 import { COMMANDS, runCommand } from './registry';
-import { useKeyDispatcher } from './useKeyDispatcher';
+import { useKeymapStore } from './keymapStore';
+import { releaseChord, runChord, useKeyDispatcher } from './useKeyDispatcher';
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout'] }));
 afterEach(() => {
@@ -463,4 +464,78 @@ it('escape runs the chain in order', async () => {
   fireEvent.keyDown(window, { key: 'Escape' });
   await frame();
   expect(navigations(requests)).toEqual([{ type: 'gameNavigate', to: 'branchPoint' }]);
+});
+
+describe('mouse chords and recording (M4 shortcuts)', () => {
+  afterEach(() => useKeymapStore.setState({ recording: false }));
+
+  it('nothing runs while recording', async () => {
+    const { requests } = mount();
+    act(() => useKeymapStore.getState().setRecording(true));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(runChord('ArrowRight', 'down')).toBe(false);
+    await frame();
+    expect(navigations(requests)).toEqual([]);
+  });
+
+  it('a mouse chord runs its command', async () => {
+    useDeviceStore.getState().update({ keymap: { MouseRight: 'nav.previous' } });
+    const { requests } = mount();
+    let ran = false;
+    act(() => {
+      ran = runChord('MouseRight', 'down');
+    });
+    await frame();
+    expect(ran).toBe(true);
+    expect(navigations(requests)).toEqual([{ type: 'gameNavigate', to: 'previous' }]);
+    expect(runChord('MouseMiddle', 'down')).toBe(false);
+  });
+
+  it('a main command rests outside the main view', () => {
+    useDeviceStore.getState().update({ keymap: { MouseRight: 'nav.previous' } });
+    mount({ main: false });
+    expect(runChord('MouseRight', 'down')).toBe(false);
+  });
+
+  it('a held button ends on release and on blur', () => {
+    useDeviceStore.getState().update({ keymap: { MouseMiddle: 'candidates.peek' } });
+    mount();
+    act(() => void runChord('MouseMiddle', 'down'));
+    expect(useViewStore.getState().held).toBe(true);
+    act(() => releaseChord('MouseMiddle'));
+    expect(useViewStore.getState().held).toBe(false);
+    act(() => void runChord('MouseMiddle', 'down'));
+    fireEvent.blur(window);
+    expect(useViewStore.getState().held).toBe(false);
+  });
+
+  it('a held chord ends when its key comes up after its modifier', () => {
+    useDeviceStore.getState().update({ keymap: { 'Shift+?': 'candidates.peek' } });
+    mount();
+    fireEvent.keyDown(document.body, { key: '?', code: 'Slash', shiftKey: true });
+    expect(useViewStore.getState().held).toBe(true);
+    fireEvent.keyUp(document.body, { key: 'Shift', code: 'ShiftLeft' });
+    fireEvent.keyUp(document.body, { key: '/', code: 'Slash' });
+    expect(useViewStore.getState().held).toBe(false);
+  });
+
+  it('a held Ctrl chord lasts through its repeats, and ends with Ctrl', () => {
+    useDeviceStore.getState().update({ keymap: { 'Mod+K': 'candidates.peek' } });
+    mount({ os: 'windows' });
+    const down = { key: 'k', code: 'KeyK', ctrlKey: true };
+    fireEvent.keyDown(document.body, down);
+    fireEvent.keyDown(document.body, { ...down, repeat: true });
+    expect(useViewStore.getState().held).toBe(true);
+    // macOS keeps a ⌘ chord's own key-up to itself; the modifier's release ends the hold.
+    fireEvent.keyUp(document.body, { key: 'Control', code: 'ControlLeft' });
+    expect(useViewStore.getState().held).toBe(false);
+  });
+
+  it('a key typed in a field runs nothing, even when bound', async () => {
+    useDeviceStore.getState().update({ keymap: { A: 'nav.next' } });
+    const { requests } = mount();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'a' });
+    await frame();
+    expect(navigations(requests)).toEqual([]);
+  });
 });

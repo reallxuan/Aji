@@ -47,6 +47,7 @@ import { OptionSelect, OptionsAsSelect, useOptionsAsSelect } from './OptionSelec
 import { RulesControl } from './RulesControl';
 import { SETTINGS_LABEL, SETTINGS_ROW } from './rowClasses';
 import { useSettingsStore } from './settingsStore';
+import { ShortcutsEditor } from './ShortcutsSection';
 
 /** What the controls show before the stored settings arrive; they stay disabled until then. */
 const DEFAULTS: UiSettings = {
@@ -380,6 +381,10 @@ function SettingsPage() {
         </Section>
 
         <EngineSection transport={transport} />
+
+        <Section title={t('settings.shortcuts.title')}>
+          <ShortcutsEditor />
+        </Section>
 
         <button
           type="button"

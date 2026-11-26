@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
+import { useDeviceStore } from '../device/deviceStore';
 import { resetGameStore } from '../game/gameStore';
 import { renderWithGame } from '../game/renderWithGame';
 import { makeSnapshot } from '../game/testing';
@@ -33,6 +34,15 @@ it('lists the items with macOS shortcuts, saving available for a header-only gam
   expect(save).toHaveTextContent('⇧⌘S');
   expect(save).not.toHaveAttribute('data-disabled');
   expect(within(menu).getByRole('menuitem', { name: /保存.*⌘S/ })).toBeEnabled();
+});
+
+it('the open item follows a rebind (M4 shortcuts design 6.7)', async () => {
+  useDeviceStore.getState().update({ keymap: { 'Mod+O': null, 'Mod+P': 'file.open' } });
+  renderWithGame(<GameMenu />, { snapshot: makeSnapshot({ hasMoves: true }), os: 'windows' });
+  await act(async () => {});
+  const menu = await openMenu('未命名棋局');
+  expect(within(menu).getByRole('menuitem', { name: /打开棋谱…/ })).toHaveTextContent('Ctrl+P');
+  expect(within(menu).getByRole('menuitem', { name: /另存为…/ })).toHaveTextContent('Ctrl+Shift+S');
 });
 
 it('shows Ctrl shortcuts elsewhere', async () => {

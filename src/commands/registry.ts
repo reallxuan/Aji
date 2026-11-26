@@ -37,14 +37,18 @@ const ids = [
   'analysis.stopGame',
   'analysis.clearPosition',
   'analysis.clearGame',
+  'analysis.playBest',
   'scoring.start',
   'estimate.toggle',
   'candidates.toggleHidden',
   'candidates.peek',
   'engine.profile.next',
   'engine.profile.previous',
+  'help.shortcuts',
 ] as const;
 export type CommandId = (typeof ids)[number];
+/** Every command, in the registry's order (the shortcut editor's order inside a group). */
+export const COMMAND_IDS: readonly CommandId[] = ids;
 const knownIds = new Set<string>(ids);
 
 export type Phase = 'down' | 'up';

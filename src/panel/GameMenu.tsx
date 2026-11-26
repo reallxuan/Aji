@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { GameInfoSurface } from './GameInfoPopover';
-import { shortcut, useOs } from '../app/useOs';
+import { useChordFor } from '../commands/useChordFor';
 import {
   openFromPicker,
   openRecent,
@@ -61,8 +61,6 @@ const CLEAR_SCOPES: Array<[CacheScope, string]> = [
   ['position', 'menu.clearPosition'],
   ['game', 'menu.clearGame'],
 ];
-/** Shortcut keys, the same in every language. */
-const [N, O, S] = ['N', 'O', 'S'];
 
 /** 今天, 昨天, else the month and day in the interface language. */
 function when(openedAt: number, language: string, today: string, yesterday: string): string {
@@ -118,7 +116,12 @@ export function GameMenu({
   const { t } = useTranslation();
   const ctx = useActionContext();
   const engine = useEngineStoreApi();
-  const os = useOs();
+  const keys = {
+    new19: useChordFor('file.new19'),
+    open: useChordFor('file.open'),
+    save: useChordFor('file.save'),
+    saveAs: useChordFor('file.saveAs'),
+  };
   const snapshot = useGameStore((s) => s.snapshot);
   const [infoOpen, setInfoOpen] = useState(false);
   const [recent, setRecent] = useState<RecentEntry[]>([]);
@@ -183,7 +186,9 @@ export function GameMenu({
               {SIZES.map((size) => (
                 <DropdownMenuItem key={size} onSelect={() => void startNewGame(ctx, size)}>
                   {t(`menu.size${size}`)}
-                  {size === 19 && <DropdownMenuShortcut>{shortcut(os, N)}</DropdownMenuShortcut>}
+                  {size === 19 && keys.new19 && (
+                    <DropdownMenuShortcut>{keys.new19}</DropdownMenuShortcut>
+                  )}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSub>
@@ -201,7 +206,7 @@ export function GameMenu({
           <DropdownMenuItem className="gap-2.5" onSelect={() => void openFromPicker(ctx)}>
             <FolderOpenIcon className={icon} aria-hidden />
             {t('menu.open')}
-            <DropdownMenuShortcut>{shortcut(os, O)}</DropdownMenuShortcut>
+            {keys.open && <DropdownMenuShortcut>{keys.open}</DropdownMenuShortcut>}
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger className="gap-2.5">
@@ -233,8 +238,8 @@ export function GameMenu({
             >
               <SaveIcon className={icon} aria-hidden />
               {t(`commands.file.${id}`)}
-              {(id === 'save' || id === 'saveAs') && (
-                <DropdownMenuShortcut>{shortcut(os, S, id === 'saveAs')}</DropdownMenuShortcut>
+              {(id === 'save' || id === 'saveAs') && keys[id] && (
+                <DropdownMenuShortcut>{keys[id]}</DropdownMenuShortcut>
               )}
             </DropdownMenuItem>
           ))}

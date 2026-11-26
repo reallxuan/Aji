@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M4 shortcut editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root { --panel:#1e1e21; --hairline:#303035; --soft:#28282c; --text:#eceae4; --muted:#a3a19a; --line:#5a5a61; --pop:#2a2a2e; --btn:#2c2c31; --chg:#E2A33B; --err:#d0564c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0e0e10; color:#ECEAE4; font-family:Inter,'PingFang SC','Noto Sans SC',sans-serif; font-feature-settings:'tnum'; padding:28px; }
+  .intro { max-width:1180px; margin:0 auto 26px; color:#c9c7c0; font-size:14px; line-height:1.65; }
+  .intro h1 { font-size:20px; margin:0 0 8px; color:#ECEAE4; font-weight:600; }
+  .intro ul { margin:6px 0 0; padding-left:18px; }
+  .section { max-width:1180px; margin:0 auto 48px; }
+  .section h2 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .cap { font-size:13px; color:#c9c7c0; margin:0 0 12px; line-height:1.6; max-width:1060px; }
+  .call { color:#e8c27a; }
+  .row { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .label { font-size:12px; color:#9a988f; margin:0 0 6px; letter-spacing:.5px; }
+
+  .panel { background:var(--panel); color:var(--text); width:420px; font-size:13px; border-radius:8px; outline:1px solid #2a2a2e; position:relative; }
+  .sh { display:flex; align-items:center; gap:8px; padding:13px 18px; border-bottom:1px solid var(--hairline); font-weight:500; }
+  .sh .back { color:var(--muted); }
+  .sec { padding:14px 18px 6px; }
+  .sec h4 { margin:0 0 4px; font-size:12px; font-weight:500; color:var(--muted); }
+  .note { font-size:12px; color:var(--muted); line-height:1.55; margin:0 0 10px; }
+  .grp { font-size:11.5px; color:#8a887f; margin:12px 0 2px; }
+  .cmd { display:flex; align-items:center; gap:8px; min-height:34px; border-bottom:1px solid #26262a; }
+  .cmd .n { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cmd .n.changed::after { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--chg); margin-left:6px; vertical-align:middle; }
+  .keys { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  .k { font-family:'JetBrains Mono',monospace; font-size:11.5px; border:1px solid var(--hairline); background:var(--btn); border-radius:5px; padding:1px 4px 1px 6px; display:inline-flex; gap:4px; align-items:center; white-space:nowrap; }
+  .k i { font-style:normal; color:#77756e; font-size:10px; }
+  .k.lock { color:var(--muted); }
+  .k.lock i { display:none; }
+  .k.rec { border-color:#8fb0e0; color:#cfe0fb; background:#24303f; font-family:Inter,'PingFang SC',sans-serif; }
+  .k.none { border-style:dashed; color:#77756e; background:none; font-family:Inter,'PingFang SC',sans-serif; }
+  .add { width:22px; height:22px; border-radius:5px; color:var(--muted); display:inline-flex; align-items:center; justify-content:center; border:1px solid transparent; }
+  .add:hover { border-color:var(--hairline); }
+  .rs { color:#77756e; font-size:12px; width:16px; text-align:center; }
+  .btns { display:flex; gap:8px; padding:12px 0 10px; }
+  .b { font-size:12.5px; padding:4px 10px; border-radius:6px; border:1px solid var(--hairline); background:var(--btn); color:var(--text); }
+
+  .conf { position:absolute; right:14px; width:290px; background:var(--pop); border:1px solid #3a3a40; border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.45); padding:12px 14px; font-size:12.5px; line-height:1.55; z-index:2; }
+  .conf .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:10px; }
+  .b.pri { background:#e7e5df; color:#1b1b1e; border-color:#e7e5df; }
+
+  .shot { position:relative; width:760px; height:470px; border-radius:8px; outline:1px solid #2a2a2e; overflow:hidden; background:#141416; }
+  .board { position:absolute; left:12px; top:12px; width:446px; height:446px; border-radius:3px; background:#e9d9b5;
+    background-image:linear-gradient(#5b4a2a 1px, transparent 1px), linear-gradient(90deg, #5b4a2a 1px, transparent 1px);
+    background-size:23.4px 23.4px; background-position:12px 12px; }
+  .side { position:absolute; left:470px; top:0; right:0; bottom:0; background:var(--panel); }
+  .ov { position:absolute; inset:0; background:rgba(14,14,16,.78); backdrop-filter:blur(2px); display:flex; align-items:center; justify-content:center; }
+  .card { width:640px; max-height:420px; background:var(--pop); border:1px solid #3a3a40; border-radius:12px; padding:16px 20px; box-shadow:0 18px 44px rgba(0,0,0,.5); }
+  .card h3 { margin:0 0 2px; font-size:14px; font-weight:600; }
+  .card .sub { font-size:12px; color:var(--muted); margin-bottom:10px; }
+  .cols { columns:2; column-gap:26px; font-size:12.5px; }
+  .cols .g { break-inside:avoid; margin-bottom:10px; }
+  .cols .g div:first-child { font-size:11.5px; color:#8a887f; margin-bottom:3px; }
+  .cols .l { display:flex; justify-content:space-between; gap:10px; padding:2px 0; }
+  .cols .l span:last-child { font-family:'JetBrains Mono',monospace; font-size:11.5px; color:var(--muted); white-space:nowrap; }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>M4 快捷键编辑器（样稿）</h1>
+  Phase 2 M4 part 2. Mock data, dark theme, zh-CN. What the owner decided:
+  <ul>
+    <li>Aji's keys out of the box stay exactly as they are; every new command starts with no key.</li>
+    <li>No LizzieYzy preset: the owner binds what they want.</li>
+    <li>Mouse buttons sit in the same keymap as keys (approach A).</li>
+  </ul>
+  <span class="call">Yellow text marks the author's calls.</span>
+</div>
+
+<div class="section">
+  <h2>1. 设置 → 快捷键</h2>
+  <p class="cap">One row per command, grouped as the command names are. Each row shows its keys; × removes one, + records another, ↺ brings back the defaults of that row. A dot marks a row changed from the defaults. <span class="call">On macOS the keys the menu bar owns (⌘O, ⌘S, ⇧⌘S, ⌘N, ⌘Z, ⇧⌘Z, ⇧⌘A) show greyed with no ×: the menu bar answers them first.</span></p>
+  <div class="row">
+    <div>
+      <p class="label">Normal</p>
+      <div class="panel">
+        <div class="sh"><span class="back">←</span>设置</div>
+        <div class="sec">
+          <h4>快捷键</h4>
+          <p class="note">点 + 后按下想用的键或鼠标键。按键只在这台设备上生效。</p>
+          <div class="grp">导航</div>
+          <div class="cmd"><span class="n changed">上一手</span><span class="keys"><span class="k">←<i>×</i></span><span class="k">↑<i>×</i></span><span class="k">右键<i>×</i></span></span><span class="add">+</span><span class="rs">↺</span></div>
+          <div class="cmd"><span class="n changed">下一手</span><span class="keys"><span class="k">→<i>×</i></span><span class="k">↓<i>×</i></span><span class="k">鼠标前进键<i>×</i></span></span><span class="add">+</span><span class="rs">↺</span></div>
+          <div class="cmd"><span class="n">上一个分支</span><span class="keys"><span class="k">[<i>×</i></span></span><span class="add">+</span><span class="rs"></span></div>
+          <div class="grp">分析</div>
+          <div class="cmd"><span class="n">暂停或继续分析</span><span class="keys"><span class="k">Space<i>×</i></span></span><span class="add">+</span><span class="rs"></span></div>
+          <div class="cmd"><span class="n changed">下第一推荐点</span><span class="keys"><span class="k">中键<i>×</i></span></span><span class="add">+</span><span class="rs">↺</span></div>
+          <div class="cmd"><span class="n">分析全局</span><span class="keys"><span class="k lock">⇧⌘A</span></span><span class="add">+</span><span class="rs"></span></div>
+          <div class="grp">帮助</div>
+          <div class="cmd"><span class="n">按住时显示快捷键</span><span class="keys"><span class="k none">无</span></span><span class="add">+</span><span class="rs"></span></div>
+          <div class="btns"><span class="b">查看全部快捷键</span><span class="b">全部恢复默认</span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="label">Recording, then a key that is taken</p>
+      <div class="panel">
+        <div class="sh"><span class="back">←</span>设置</div>
+        <div class="sec">
+          <h4>快捷键</h4>
+          <div class="grp">编辑</div>
+          <div class="cmd"><span class="n">试下</span><span class="keys"><span class="k">V<i>×</i></span><span class="k rec">按下按键…</span></span><span class="add">+</span><span class="rs"></span></div>
+          <div class="cmd"><span class="n">删除这一手及之后</span><span class="keys"><span class="k">Delete<i>×</i></span><span class="k">Backspace<i>×</i></span></span><span class="add">+</span><span class="rs"></span></div>
+          <div style="height:120px"></div>
+          <div class="conf" style="top:110px">
+            <div><b>N</b> 已用于「显示或隐藏手数」。</div>
+            <div style="color:var(--muted)">改给「试下」后，「显示或隐藏手数」就没有这个键了。</div>
+            <div class="acts"><span class="b">取消</span><span class="b pri">改给试下</span></div>
+          </div>
+          <p class="note"><span class="call">While recording, Esc cancels and a click elsewhere cancels; Escape itself cannot be bound to anything new. Tab, ⌘Q, ⌘W and a key held alone with no other key (Shift, ⌘) are not taken.</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>2. 快捷键一览</h2>
+  <p class="cap">Shown while the key bound to 按住时显示快捷键 is held (none out of the box), or opened from 查看全部快捷键 in Settings and from the 视图 menu (<span class="call">on macOS: 帮助 → 快捷键一览</span>). It lists only the commands that have a key, in two columns, and closes on release, Esc or a click.</p>
+  <div class="shot">
+    <div class="board"></div>
+    <div class="side"></div>
+    <div class="ov">
+      <div class="card">
+        <h3>快捷键一览</h3>
+        <div class="sub">在 设置 → 快捷键 中修改</div>
+        <div class="cols">
+          <div class="g"><div>导航</div>
+            <div class="l"><span>上一手</span><span>← ↑ 右键</span></div>
+            <div class="l"><span>下一手</span><span>→ ↓</span></div>
+            <div class="l"><span>第一手、最后一手</span><span>Home End</span></div>
+            <div class="l"><span>后退十手、前进十手</span><span>PageUp PageDown</span></div>
+            <div class="l"><span>上一个分支、下一个分支</span><span>[ ]</span></div>
+            <div class="l"><span>回到主线</span><span>B</span></div>
+          </div>
+          <div class="g"><div>分析</div>
+            <div class="l"><span>暂停或继续分析</span><span>Space</span></div>
+            <div class="l"><span>显示或隐藏候选</span><span>F</span></div>
+            <div class="l"><span>按住时隐藏候选</span><span>Z</span></div>
+            <div class="l"><span>显示或隐藏形势判断</span><span>T</span></div>
+            <div class="l"><span>下第一推荐点</span><span>中键</span></div>
+          </div>
+          <div class="g"><div>编辑</div>
+            <div class="l"><span>试下</span><span>V</span></div>
+            <div class="l"><span>删除这一手及之后</span><span>Delete</span></div>
+            <div class="l"><span>撤销、重做</span><span>⌘Z ⇧⌘Z</span></div>
+          </div>
+          <div class="g"><div>文件</div>
+            <div class="l"><span>打开棋谱…</span><span>⌘O</span></div>
+            <div class="l"><span>保存</span><span>⌘S</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

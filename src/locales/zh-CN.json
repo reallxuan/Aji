@@ -542,6 +542,35 @@
       "remove": "移除",
       "removeCurrent": "当前配置不能移除，请先切换",
       "name": "配置名字"
+    },
+    "shortcuts": {
+      "groups": {
+        "nav": "导航",
+        "analysis": "分析",
+        "edit": "编辑",
+        "view": "视图",
+        "file": "文件",
+        "engine": "引擎",
+        "help": "帮助"
+      },
+      "title": "快捷键",
+      "note": "点 + 后按下想用的键或鼠标键。按键只在这台设备上生效。",
+      "recording": "按下按键…",
+      "add": "添加按键",
+      "remove": "移除 {{chord}}",
+      "restore": "恢复默认",
+      "changed": "已修改",
+      "none": "无",
+      "taken": "{{chord}} 已用于「{{other}}」。",
+      "takenDetail": "改给「{{name}}」后，「{{other}}」就没有这个键了。",
+      "give": "改给{{name}}",
+      "cancel": "取消",
+      "menuBar": "这个键属于菜单栏。",
+      "reserved": "这个键不能用作快捷键。",
+      "restoreAll": "全部恢复默认",
+      "restoreAllBody": "所有快捷键都会恢复为默认。",
+      "viewAll": "查看全部快捷键",
+      "touchOnly": "请在有键盘的设备上修改"
     }
   },
   "game": {
@@ -733,7 +762,8 @@
     "size15": "15 路",
     "size16": "16 路",
     "size17": "17 路",
-    "size18": "18 路"
+    "size18": "18 路",
+    "shortcuts": "快捷键一览"
   },
   "layout": {
     "panels": {
@@ -795,7 +825,8 @@
       "game": "分析全局",
       "stopGame": "停止全局分析",
       "clearPosition": "清除本局面的分析结果",
-      "clearGame": "清除整局的分析结果"
+      "clearGame": "清除整局的分析结果",
+      "playBest": "下第一推荐点"
     },
     "candidates": {
       "toggleHidden": "显示或隐藏候选",
@@ -829,6 +860,9 @@
         "next": "下一个引擎",
         "previous": "上一个引擎"
       }
+    },
+    "help": {
+      "shortcuts": "按住时显示快捷键"
     }
   },
   "screenshot": {
@@ -1042,5 +1076,17 @@
     "all": "全部",
     "last": "最近 {{n}} 手",
     "restart": "分支内从 1 开始"
+  },
+  "shortcuts": {
+    "mouse": {
+      "MouseRight": "右键",
+      "MouseMiddle": "中键",
+      "MouseBack": "鼠标后退键",
+      "MouseForward": "鼠标前进键"
+    },
+    "overview": {
+      "title": "快捷键一览",
+      "hint": "在 设置 → 快捷键 中修改"
+    }
   }
 }

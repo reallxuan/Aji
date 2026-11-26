@@ -3,6 +3,8 @@ import { toggleReplay } from '../game/replayStore';
 import { useDeviceStore } from '../device/deviceStore';
 import { useEstimateStore } from '../analysis/estimateStore';
 import { useViewStore } from '../analysis/viewStore';
+import { usePlayTopStore } from '../analysis/playTopStore';
+import { useOverviewStore } from './overviewStore';
 import { openFromPicker, save, saveAs, saveBranch, saveClean, startNewGame } from '../game/actions';
 import { edit, undo, redo } from '../game/editActions';
 import { useModeStore } from '../edit/modeStore';
@@ -133,4 +135,21 @@ export const BUILTINS: Command[] = [
   // P2 M4 design 6.2: unbound until the shortcut editor binds them.
   press('engine.profile.next', (ctx) => void stepProfile(ctx.actions, 1)),
   press('engine.profile.previous', (ctx) => void stepProfile(ctx.actions, -1)),
+  // M4 shortcuts design 6.5: unbound until the owner binds it.
+  press('analysis.playBest', () => usePlayTopStore.getState().playTop?.()),
+  {
+    // Held, the overview shows until release; from a button, until Esc, a click or again (6.5).
+    id: 'help.shortcuts',
+    labelKey: 'commands.help.shortcuts',
+    kind: 'hold',
+    repeats: false,
+    scope: 'always',
+    run: (_, phase) => {
+      const { open, held, show, hide } = useOverviewStore.getState();
+      if (phase === 'up') {
+        if (held) hide();
+      } else if (open) hide();
+      else show(true);
+    },
+  },
 ];

@@ -81,6 +81,8 @@ pub enum MenuAction {
     FinalScoring,
     /// 显示 → 形势判断.
     Estimate,
+    /// 显示 → 快捷键一览 (M4 shortcuts design 6.6).
+    Shortcuts,
     RotateCw,
     RotateCcw,
     FlipH,
@@ -145,6 +147,7 @@ impl MenuAction {
             MenuAction::ClearGame,
             MenuAction::FinalScoring,
             MenuAction::Estimate,
+            MenuAction::Shortcuts,
             MenuAction::RotateCw,
             MenuAction::RotateCcw,
             MenuAction::FlipH,

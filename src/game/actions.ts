@@ -36,6 +36,7 @@ import { PRESET_IDS, presetLayout } from '../layout/presets';
 import { setLayout } from '../layout/useLayout';
 import { shotFromMenu } from '../panel/screenshots';
 import { useEstimateStore } from '../analysis/estimateStore';
+import { useOverviewStore } from '../commands/overviewStore';
 import { clearAnalysis, openJobPanel, stopGameJob } from '../job/actions';
 import { useScoringStore } from '../scoring/scoringStore';
 
@@ -430,6 +431,9 @@ export async function runMenuCommand(
       return useScoringStore.getState().start({ transport: ctx.transport, engine, t: ctx.t });
     case 'estimate':
       useEstimateStore.getState().toggle();
+      return Promise.resolve();
+    case 'shortcuts':
+      useOverviewStore.getState().toggle();
       return Promise.resolve();
   }
 }

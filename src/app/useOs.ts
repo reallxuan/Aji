@@ -29,9 +29,3 @@ export function useOs(): OsKind | null {
   }, [transport]);
   return os;
 }
-
-/** A shortcut as the system writes it: `⇧⌘S` on macOS, `Ctrl+Shift+S` elsewhere. */
-export function shortcut(os: OsKind | null, key: string, shift = false): string {
-  if (os === 'macos') return `${shift ? '⇧' : ''}⌘${key}`;
-  return `Ctrl+${shift ? 'Shift+' : ''}${key}`;
-}

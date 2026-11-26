@@ -102,7 +102,7 @@ These are **[Proposed]**. Each milestone design restates the parts it uses.
 ### 4.2 Commands and input
 
 - Every user action becomes a named command: navigate, play, undo, toggle a panel, start analysis. Keys, menus, buttons and touch gestures all call commands.
-- A keymap binds keys to commands. M1 moves today's hard-coded keys onto it. M4 adds the editor and the LizzieYzy preset, so no milestone hard-codes keys that M4 must find later.
+- A keymap binds keys to commands. M1 moves today's hard-coded keys onto it. M4 adds the editor, so no milestone hard-codes keys that M4 must find later. **[Decided]** No LizzieYzy preset: the owner binds what they want, and Aji's keys out of the box stay as they are (owner, 2026-11-26; [M4 part 2 design](../specs/2026-11-26-p2-m4-shortcuts-design.md)).
 - **Every action has a touch path.** An action reached only by hover, right-click, the wheel or a key also needs a tap, a long press or a visible control. Each milestone's exit checks this for what it adds. Examples: the hovered candidate's line (M1), the right-click menus (M3), dragging stones in setup mode (M3).
 - **The board's touch gestures are fixed in M1 for all of Phase 2.** A tap on a candidate shows its line, as hover does with a mouse. A second tap on the same candidate plays it, as a click does (interface design section 6, built in M3). A tap on an empty point plays there (M3). A long press opens the menu a right-click opens (M3). A swipe across the board steps through the shown line, or through the game when no line shows. M1 builds the first and the last; M3 adds the rest without changing them. **[Proposed, the author's call]**
 
@@ -256,7 +256,7 @@ One branch per milestone, for example `feat/p2-m1-layout`. Each ends with CI gre
 
 - **Engine profiles:** several networks and parameter sets, switched in one click. A profile can point at a KataGo, model and config the user already has (audit P2-G1). LizzieYzy keeps separate engines for the estimate and for fast switching; Aji's profiles replace them with one engine at a time. Switching profiles never shows another network's cached results as current (4.3).
 - **The engine log and raw protocol console.**
-- **The shortcut editor** and the LizzieYzy-compatible preset (4.2). Mouse bindings are part of the scheme (right-click steps back, middle-click plays the best move), and holding a key shows a shortcut overview (audit P2-G10).
+- **The shortcut editor** (4.2; the LizzieYzy-compatible preset was dropped by the owner on 2026-11-26). Mouse bindings are part of the scheme (right-click steps back, middle-click plays the best move), and holding a key shows a shortcut overview (audit P2-G10).
 - **Saving and restoring a working session** (存档与读档), and restoring the last session at launch (P6, audit P2-G3). A session is the open game with its edits, the current node and the whole-game analysis state. Its analysis rows are copied into the session file, so the cache's size cap (P5) may still evict them from the cache. Layouts are not part of it; they belong to each client (4.1). **[Proposed, the author's call]**
 - **Visits along the hovered line** (audit P2-G4).
 - **Backlog items in code M4 touches:**
