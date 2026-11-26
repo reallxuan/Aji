@@ -11,6 +11,12 @@ import { record } from '../tree/testing';
 import { hidePanel, movePanel, showPanel } from './ops';
 import type { Layout } from './model';
 import { presetLayout } from './presets';
+import { usePanelWidth } from './usePanelWidth';
+
+/** Says the width the frame gives it. */
+function WidthProbe() {
+  return <div>side {usePanelWidth()}</div>;
+}
 
 function setWindow(width: number, height: number) {
   Object.assign(window, { innerWidth: width, innerHeight: height });
@@ -61,6 +67,30 @@ describe('LayoutFrame', () => {
     expect(screen.getByText('设置页')).toBeInTheDocument();
     expect(shown()).toEqual([]);
     expect(document.querySelector('[data-board]')).not.toBeNull();
+  });
+
+  it('settings take the header column as it is drawn, so nothing moves (classic, owner)', () => {
+    const place = () => ({
+      board: (document.querySelector('[data-board]') as HTMLElement).style.cssText,
+      columns: [...document.querySelectorAll('aside')].map((a) => a.style.cssText),
+    });
+    const { unmount } = mount(presetLayout('classic'));
+    const before = place();
+    unmount();
+    mount(presetLayout('classic'), <div>设置页</div>);
+    expect(screen.getByText('设置页').closest('aside')?.style.width).toBe('280px');
+    expect(place()).toEqual(before);
+  });
+
+  it('the wizard still widens the header column to 360 px', () => {
+    useDeviceStore.getState().update({ layout: presetLayout('classic') });
+    renderWithGame(<LayoutFrame side={<WidthProbe />} sideMinWidth={360} />);
+    expect(screen.getByText('side 359')).toBeInTheDocument();
+  });
+
+  it('the side knows the width of its column, inside the border', () => {
+    mount(presetLayout('classic'), <WidthProbe />);
+    expect(screen.getByText('side 279')).toBeInTheDocument();
   });
 
   it('a corrupt stored layout renders the default', () => {

@@ -12,6 +12,7 @@ import { SwitchConfirm } from './engine/SwitchConfirm';
 import { AddEngineDialog } from './engine/AddEngineDialog';
 import { useGameSync } from './game/useGameSync';
 import { DropOverlay } from './board/DropOverlay';
+import { WIZARD_MIN_WIDTH } from './layout/constants';
 import { LayoutFrame } from './layout/LayoutFrame';
 import { usePlatformSync } from './platform/usePlatformSync';
 import { AboutPanel } from './settings/AboutPanel';
@@ -82,6 +83,7 @@ export default function App() {
         side={side}
         onCloseSide={closeSide}
         sideLocked={installing}
+        sideMinWidth={mode === 'wizard' ? WIZARD_MIN_WIDTH : 0}
       />
       <SwitchConfirm />
       <AddEngineDialog />

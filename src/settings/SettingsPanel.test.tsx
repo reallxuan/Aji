@@ -16,6 +16,7 @@ import { useCacheSync } from '../cache/useCacheSync';
 import { resetCacheStore } from '../cache/cacheStore';
 import { resetNotices, useNoticeStore } from '../game/noticeStore';
 import type { CacheStats } from '../transport/generated/CacheStats';
+import { PanelSizeContext } from '../layout/usePanelWidth';
 import { SettingsPanel } from './SettingsPanel';
 import { useSettingsStore } from './settingsStore';
 
@@ -53,6 +54,21 @@ function mount(
     ...overrides,
   });
   renderWithProviders(<SettingsPanel />, transport, engine);
+  return transport;
+}
+
+/** The settings page in a column `width` px wide, as the layout gives it. */
+function mountIn(width: number) {
+  const transport = setupTransport({
+    setupInstalled: () => ({ type: 'setupInstalled', active, unusedBytes: 0 }),
+  });
+  renderWithProviders(
+    <PanelSizeContext.Provider value={{ width, height: 700 }}>
+      <SettingsPanel />
+    </PanelSizeContext.Provider>,
+    transport,
+    ready,
+  );
   return transport;
 }
 
@@ -170,6 +186,29 @@ describe('SettingsPanel', () => {
     await act(async () => fireEvent.click(within(theme).getByRole('radio', { name: 'Light' })));
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(sets(transport.requests).at(-1)).toMatchObject({ language: 'en', theme: 'light' });
+  });
+
+  // Settings take the header's column as drawn (owner, 2026-11-25): the classic layout's is
+  // 280 px, too narrow for three options side by side.
+  it('in a column under 360 px, a choice of three or more is a select', async () => {
+    const transport = mountIn(280);
+    await waitFor(() => expect(useSettingsStore.getState().settings).not.toBeNull());
+    const language = screen.getByRole('combobox', { name: '语言' });
+    expect(language).toHaveTextContent('简体中文');
+    expect(screen.getByRole('combobox', { name: '新棋局默认规则' })).toHaveTextContent('中国规则');
+    // Two options still fit side by side.
+    expect(screen.getByRole('radiogroup', { name: '总在最前' })).toBeInTheDocument();
+    fireEvent.keyDown(language, { key: 'Enter' });
+    await act(async () =>
+      fireEvent.keyDown(screen.getByRole('option', { name: 'English' }), { key: 'Enter' }),
+    );
+    expect(sets(transport.requests).at(-1)).toMatchObject({ language: 'en' });
+  });
+
+  it('a column of 360 px or more keeps the options side by side', async () => {
+    mountIn(360);
+    expect(await screen.findByRole('radiogroup', { name: '语言' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: '新棋局默认规则' })).toBeInTheDocument();
   });
 
   it('keeps the window on top from 界面, its only place (owner, 2026-11-22)', async () => {

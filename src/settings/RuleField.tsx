@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { OptionSelect, useOptionsAsSelect } from './OptionSelect';
 export type Layout = 'popover' | 'settings';
 
 /** Short muted labels in the popover; the settings page's wide label column elsewhere. */
@@ -39,6 +40,10 @@ export function Segmented<T extends string>({
   options: Array<[T, string]>;
   onChange(value: T): void;
 }) {
+  // In the settings' narrow column; the rules popover is never inside one.
+  const asSelect = useOptionsAsSelect(options);
+  if (asSelect)
+    return <OptionSelect label={label} value={value} options={options} onChange={onChange} />;
   return (
     <ToggleGroup
       type="single"

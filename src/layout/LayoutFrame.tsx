@@ -9,15 +9,15 @@ import { FIXED_HEIGHT, folded, HAIRLINE_HIT, HAIRLINE_HIT_COARSE } from './const
 import { layoutFrame, minWidth } from './frameGeometry';
 import { Hairline } from './Hairline';
 import { MainBoard } from './MainBoard';
-import { type Node, panelsOf, refId } from './model';
+import { type Node, type PanelRef, panelsOf, refId } from './model';
 import { evenSplit, movePanel, resize, selectTab } from './ops';
 import { NarrowFrame } from './NarrowFrame';
 import { type Actions, PanelView, STILL } from './PanelView';
 import { panelLabelKey, panelMinSize } from './registry';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useDragPanel } from './useDragPanel';
-import { frameMinSize } from './useDrawnLayout';
 import { layoutCheckpoint, useLayout } from './useLayout';
+import { PanelSizeContext } from './usePanelWidth';
 import { useWindowSize } from './useWindowSize';
 
 const fixedHeight = (node: Node) => node.type === 'panel' && FIXED_HEIGHT.has(node.panel.kind);
@@ -98,6 +98,14 @@ function NodeView({
   }
 }
 
+/** Panels' minimum sizes, with the header's column at least `width` wide. */
+function atLeast(width: number) {
+  return (ref: PanelRef) => {
+    const base = panelMinSize(ref);
+    return ref.kind === 'header' ? { ...base, width: Math.max(base.width, width) } : base;
+  };
+}
+
 function minHeightOf(node: Node | undefined): number | undefined {
   if (node?.type === 'panel') return panelMinSize(node.panel).height;
   if (node?.type === 'tabs') return Math.max(...node.panels.map((p) => panelMinSize(p).height));
@@ -107,14 +115,16 @@ function minHeightOf(node: Node | undefined): number | undefined {
 /**
  * The screen drawn from the device's layout (P2 M1 design 5.4): the board, and each root column
  * beside it, absolutely placed from `layoutFrame`; inside a column, splits share the height by
- * weight. `side`, while given (the wizard, settings or About), takes the header's column. A narrow
- * window gets the phone arrangement instead (design 5.5).
+ * weight. `side`, while given (the wizard, settings or About), takes the header's column as
+ * drawn; the wizard widens it to `sideMinWidth`. A narrow window gets the phone arrangement
+ * instead (design 5.5).
  */
 export function LayoutFrame({
   boardOverlay,
   side,
   onCloseSide,
   sideLocked = false,
+  sideMinWidth = 0,
 }: {
   boardOverlay?: ReactNode;
   side?: ReactNode;
@@ -122,6 +132,8 @@ export function LayoutFrame({
   onCloseSide?(): void;
   /** `side` cannot close for now (a running install): its sheet has no close control. */
   sideLocked?: boolean;
+  /** The side's column is at least this wide (the wizard's); 0 takes the column as drawn. */
+  sideMinWidth?: number;
 }) {
   const { t } = useTranslation();
   const branches = useHasVariations();
@@ -133,12 +145,17 @@ export function LayoutFrame({
   const headerColumn = layout.root.children.findIndex((c) =>
     panelsOf(c).some((p) => p.kind === 'header'),
   );
-  // Narrow or wide is decided without the side's wider column, so opening settings never flips
-  // the window into the phone arrangement; a side that does not fit takes the header's width.
-  const plain = layoutFrame(layout, width, height, frameMinSize(false), branches);
-  const withSide = side ? layoutFrame(layout, width, height, frameMinSize(true), branches) : plain;
-  const minSize = frameMinSize(Boolean(side) && !withSide.narrow);
-  const frame = withSide.narrow ? plain : withSide;
+  // Settings take the header's column as drawn, so opening them moves nothing: the board and
+  // the other columns stay put, and the side is as wide as the panels it covers (owner,
+  // 2026-11-25). The wizard needs a wider column. Narrow or wide is decided without it, so the
+  // wizard never flips the window into the phone arrangement; if it does not fit, it takes the
+  // header's width.
+  const plain = layoutFrame(layout, width, height, panelMinSize, branches);
+  const wide =
+    side && sideMinWidth > 0
+      ? layoutFrame(layout, width, height, atLeast(sideMinWidth), branches)
+      : plain;
+  const frame = wide.narrow ? plain : wide;
   const container = useRef<HTMLDivElement>(null);
   const coarse = useCoarsePointer();
   // Every change starts from the layout as drawn: the untouched default may be in its wide form.
@@ -188,7 +205,10 @@ export function LayoutFrame({
             style={{ left: column.x, width: column.width }}
           >
             {side && column.index === headerColumn ? (
-              side
+              // The side sizes itself to its column, as a panel does (less the column's border).
+              <PanelSizeContext.Provider value={{ width: column.width - 1, height }}>
+                {side}
+              </PanelSizeContext.Provider>
             ) : (
               <NodeView
                 node={node}
@@ -204,8 +224,8 @@ export function LayoutFrame({
         !scoring &&
         frame.hairlines.map(({ left, right }) => {
           const mins: [number, number] = [
-            minWidth(drawn.root.children[left.index], minSize, branches),
-            minWidth(drawn.root.children[right.index], minSize, branches),
+            minWidth(drawn.root.children[left.index], panelMinSize, branches),
+            minWidth(drawn.root.children[right.index], panelMinSize, branches),
           ];
           return (
             <Hairline

@@ -9,7 +9,7 @@ import { useActionContext } from '../game/useActionContext';
 import { currentHasVariations, useTreeStore } from '../game/treeStore';
 import { selectTab, showPanel } from '../layout/ops';
 import { currentLayout, setLayout } from '../layout/useLayout';
-import { frameMinSize } from '../layout/useDrawnLayout';
+import { panelMinSize } from '../layout/registry';
 import { layoutFrame } from '../layout/frameGeometry';
 import { scoringInProgress } from '../scoring/scoringStore';
 import type { GameSnapshot } from '../transport/generated/GameSnapshot';
@@ -69,7 +69,7 @@ export function NodeMenu({
       layout,
       window.innerWidth,
       window.innerHeight,
-      frameMinSize(false),
+      panelMinSize,
       currentHasVariations(),
     );
     if (frame.narrow) {

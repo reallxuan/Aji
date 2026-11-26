@@ -117,7 +117,7 @@ type Layout = {
 - The version line leaves the main screen. It is on the About page already. **[Proposed]**
 - M2 to M4 add kinds (`swings`, `tree`, `comments`, `console`) by registering them. M1 builds no placeholders.
 - **The panel registry** maps a kind to its component, its label key, its minimum width and height, and whether it may be hidden. A panel that has nothing to show folds to zero height, as the variations section does today (interface design 4.4). M1's panels never fold; M3's tree will.
-- **The wizard and settings** are not panels. While open, they take the whole area beside the board, as today. They use the column width the layout gives the header's column, at least 360 px. In the narrow arrangement they cover the whole window as a sheet with a close control (5.5). **[Proposed]**
+- **The wizard and settings** are not panels. While open, they take the whole area beside the board, as today. They use the column width the layout gives the header's column. Settings and About take it as it is, so opening them moves nothing; below 360 px their choices of three or more options show as selects. The wizard widens it to at least 360 px (owner, 2026-11-25: in Classic, settings widened the 280 px right column and moved the board). In the narrow arrangement they cover the whole window as a sheet with a close control (5.5). **[Proposed]**
 
 ### 5.2 Presets
 
