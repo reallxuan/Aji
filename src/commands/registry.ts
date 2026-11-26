@@ -37,6 +37,7 @@ const ids = [
   'analysis.stopGame',
   'analysis.clearPosition',
   'analysis.clearGame',
+  'analysis.playBest',
   'scoring.start',
   'estimate.toggle',
   'candidates.toggleHidden',

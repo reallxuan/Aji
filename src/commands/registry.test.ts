@@ -9,6 +9,13 @@ it('every command has a label in both languages', () => {
   }
 });
 
+it('the commands added with the shortcut editor start with no key', async () => {
+  const { defaultKeymap } = await import('./keymap');
+  for (const os of ['macos', 'windows', 'linux', null] as const)
+    expect([...defaultKeymap(os).values()]).not.toContain('analysis.playBest');
+  expect(COMMANDS.get('analysis.playBest')).toMatchObject({ kind: 'press', scope: 'main' });
+});
+
 it('t toggles the estimate', async () => {
   const { defaultKeymap } = await import('./keymap');
   const { useEstimateStore } = await import('../analysis/estimateStore');

@@ -795,7 +795,8 @@
       "game": "Analyse game",
       "stopGame": "Stop game analysis",
       "clearPosition": "Clear this position's analysis",
-      "clearGame": "Clear the game's analysis"
+      "clearGame": "Clear the game's analysis",
+      "playBest": "Play the top candidate"
     },
     "candidates": {
       "toggleHidden": "Show or hide candidates",

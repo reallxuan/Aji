@@ -795,7 +795,8 @@
       "game": "分析全局",
       "stopGame": "停止全局分析",
       "clearPosition": "清除本局面的分析结果",
-      "clearGame": "清除整局的分析结果"
+      "clearGame": "清除整局的分析结果",
+      "playBest": "下第一推荐点"
     },
     "candidates": {
       "toggleHidden": "显示或隐藏候选",

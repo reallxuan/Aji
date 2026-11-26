@@ -3,6 +3,7 @@ import { toggleReplay } from '../game/replayStore';
 import { useDeviceStore } from '../device/deviceStore';
 import { useEstimateStore } from '../analysis/estimateStore';
 import { useViewStore } from '../analysis/viewStore';
+import { usePlayTopStore } from '../analysis/playTopStore';
 import { openFromPicker, save, saveAs, saveBranch, saveClean, startNewGame } from '../game/actions';
 import { edit, undo, redo } from '../game/editActions';
 import { useModeStore } from '../edit/modeStore';
@@ -133,4 +134,6 @@ export const BUILTINS: Command[] = [
   // P2 M4 design 6.2: unbound until the shortcut editor binds them.
   press('engine.profile.next', (ctx) => void stepProfile(ctx.actions, 1)),
   press('engine.profile.previous', (ctx) => void stepProfile(ctx.actions, -1)),
+  // M4 shortcuts design 6.5: unbound until the owner binds it.
+  press('analysis.playBest', () => usePlayTopStore.getState().playTop?.()),
 ];

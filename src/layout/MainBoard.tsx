@@ -30,6 +30,7 @@ import { nextRingPoint, sameMove } from '../analysis/candidates';
 import { useVariation } from '../analysis/useVariation';
 import { variationBoard } from '../analysis/variation';
 import { useViewStore } from '../analysis/viewStore';
+import { usePlayTopStore } from '../analysis/playTopStore';
 import { BoardCanvas } from '../board/BoardCanvas';
 import { scoredOwnership, settledOwnership } from '../board/ownership';
 import { useBoardStyle, useGrainStrength } from '../board/useBoardStyle';
@@ -217,6 +218,12 @@ export function MainBoard({
     () => (scoring ? null : nextRingPoint(nextMove, showNext, discs, line !== null)),
     [scoring, nextMove, showNext, discs, line],
   );
+  // 下第一推荐点 plays disc 1 as a click on it does, and only while it shows (design 6.5).
+  const top = line === null ? discs.find((d) => d.rank === 1)?.move : undefined;
+  useEffect(() => {
+    usePlayTopStore.getState().set(top ? () => playCandidate(top) : null);
+  });
+  useEffect(() => () => usePlayTopStore.getState().set(null), []);
   // 形势判断: the settled points of the position on the board, not of a hovered line (5.7).
   const estimate = useEstimateStore((s) => s.on);
   const ownership = useMemo(() => {
