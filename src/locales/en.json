@@ -1042,5 +1042,13 @@
     "all": "All",
     "last": "Last {{n}} moves",
     "restart": "Restart at 1 in a branch"
+  },
+  "shortcuts": {
+    "mouse": {
+      "MouseRight": "Right click",
+      "MouseMiddle": "Middle click",
+      "MouseBack": "Mouse back",
+      "MouseForward": "Mouse forward"
+    }
   }
 }

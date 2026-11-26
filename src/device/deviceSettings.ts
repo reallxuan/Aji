@@ -5,6 +5,7 @@ import type { SwingBy } from '../analysis/swings';
 import { MAX_VARIATION } from '../analysis/constants';
 import { DEFAULT_GRAIN_STRENGTH } from '../board/styles';
 import type { Theme } from '../theme/theme';
+import type { Overrides } from '../commands/keymap';
 
 export type BoardId = 'honey' | 'kaya' | 'walnut' | 'printed' | 'graphite' | 'ink';
 export type StoneId = 'slate' | 'yunzi' | 'flat';
@@ -65,8 +66,8 @@ export interface DeviceSettings {
   layout: unknown;
   /** The narrow arrangement's active tab. */
   narrowTab: string | null;
-  /** Key chord to command id; empty until the shortcut editor (Phase 2 M4). */
-  keymap: Record<string, string>;
+  /** The device's changes to the default keys (M4 shortcuts design 6.2). */
+  keymap: Overrides;
   /**
    * The board and stones for each theme (dark boards design); `null` is the default for the
    * device (design 5.5).
@@ -145,12 +146,13 @@ function parseNumbers(v: unknown, d: MoveNumbers): MoveNumbers {
   };
 }
 
-function parseKeymap(v: unknown): Record<string, string> | undefined {
+/** Each entry on its own: a string or `null` stays, anything else is dropped. */
+function parseKeymap(v: unknown): Overrides | undefined {
   if (!isRecord(v)) return undefined;
-  const entries = Object.entries(v);
-  return entries.every(([, c]) => typeof c === 'string')
-    ? (Object.fromEntries(entries) as Record<string, string>)
-    : undefined;
+  const kept: Overrides = {};
+  for (const [chord, id] of Object.entries(v))
+    if (typeof id === 'string' || id === null) kept[chord] = id;
+  return kept;
 }
 
 function parseBoardStyle(v: unknown): BoardChoice | null {

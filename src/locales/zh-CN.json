@@ -1042,5 +1042,13 @@
     "all": "全部",
     "last": "最近 {{n}} 手",
     "restart": "分支内从 1 开始"
+  },
+  "shortcuts": {
+    "mouse": {
+      "MouseRight": "右键",
+      "MouseMiddle": "中键",
+      "MouseBack": "鼠标后退键",
+      "MouseForward": "鼠标前进键"
+    }
   }
 }

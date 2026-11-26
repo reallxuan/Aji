@@ -61,12 +61,13 @@ describe('parseDeviceSettings', () => {
         light: { board: 'kaya', stones: 'flat' },
       },
       discLines: ['winrate', 'winrate'],
-      keymap: { a: 3 },
+      keymap: { a: 3, B: null, C: 'nav.next' },
     });
     // Only the theme with the unknown board falls back.
     expect(parsed.boardStyles).toEqual({ dark: null, light: { board: 'kaya', stones: 'flat' } });
     expect(parsed.discLines).toEqual(['winrate', 'scoreLead']);
-    expect(parsed.keymap).toEqual({});
+    // A bad keymap entry is dropped on its own; null removes a default (M4 shortcuts design 6.2).
+    expect(parsed.keymap).toEqual({ B: null, C: 'nav.next' });
   });
 
   it('a single board style from before the dark boards design applies to both themes', () => {

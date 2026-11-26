@@ -3,30 +3,16 @@ import { MoveMoveHint } from './MoveMovePrompt';
 import { MarkupTools } from './MarkupTools';
 import { cn } from 'cn';
 import { Undo2, Redo2 } from 'lucide-react';
-import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEstimateStore } from '../analysis/estimateStore';
-import { useOs } from '../app/useOs';
-import { resolveKeymap } from '../commands/keymap';
-import type { CommandId } from '../commands/registry';
+import { useChordFor } from '../commands/useChordFor';
 import { useRunCommand } from '../commands/useKeyDispatcher';
-import { useDeviceStore } from '../device/deviceStore';
 import { useGameStore } from '../game/gameStore';
 import { scoringInProgress, useScoringStore } from '../scoring/scoringStore';
 import { useModeStore } from './modeStore';
 
 const MODES = ['markup', 'setup'] as const;
 const HISTORY = ['undo', 'redo'] as const;
-
-/** The first key bound to a command in this device's keymap, or `null`. */
-function useKeyFor(id: CommandId): string | null {
-  const os = useOs();
-  const overrides = useDeviceStore((s) => s.settings.keymap);
-  return useMemo(() => {
-    for (const [chord, command] of resolveKeymap(os, overrides)) if (command === id) return chord;
-    return null;
-  }, [os, overrides, id]);
-}
 
 export function EditRow({ touch = false }: { touch?: boolean }) {
   const { t } = useTranslation();
@@ -35,7 +21,7 @@ export function EditRow({ touch = false }: { touch?: boolean }) {
   const scoring = useScoringStore(scoringInProgress);
   const mode = useModeStore((s) => s.mode);
   const estimate = useEstimateStore((s) => s.on);
-  const estimateKey = useKeyFor('estimate.toggle');
+  const estimateKey = useChordFor('estimate.toggle');
   const estimateLabel = t('estimate.title');
   const tryout = snapshot?.tryout != null;
   const button = cn(
