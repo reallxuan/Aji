@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { usePanelStore } from '../app/panelStore';
 import { cn } from 'cn';
 import { ProfileChip } from '../engine/ProfileChip';
+import { useProfileStore } from '../engine/profileStore';
 import { EngineIndicator } from './EngineIndicator';
 import { GameMenu } from './GameMenu';
 import { MoveCounter } from './MoveCounter';
@@ -25,6 +26,8 @@ const openSettings = () => usePanelStore.getState().show('settings');
  * column is 280 px) left the title no room at all (owner, 2026-11-25).
  */
 const MOVES_ROW_WIDTH = 600;
+/** The engine profile chip (P2 M4) takes about this much more of the title row, gap included. */
+const CHIP_ROOM = 160;
 /**
  * Below this panel width, likewise scaled, 试下 and 已修改 take a row of their own: the two chips
  * take about 160 px, which at 680 px left the title under 20 px (owner, 2026-11-25).
@@ -57,7 +60,9 @@ export function PanelHeader({
   const scale = useDeviceStore((s) => s.settings.interfaceScale);
   const below = (width: number) => panelWidth > 0 && panelWidth < (width * scale) / 100;
   const separateStatus = compact || below(STATUS_ROW_WIDTH);
-  const movesRow = !compact && below(MOVES_ROW_WIDTH);
+  // The chip shows whenever a profile or the development engine runs (ProfileChip).
+  const chip = useProfileStore((s) => s.devOverride || s.profiles.some((p) => p.current));
+  const movesRow = !compact && below(MOVES_ROW_WIDTH + (chip ? CHIP_ROOM : 0));
   const inset = cn(
     compact ? 'px-3' : 'pr-[18px] pl-6',
     !narrow && !compact && 'pl-[30px] pointer-coarse:pl-[50px]',

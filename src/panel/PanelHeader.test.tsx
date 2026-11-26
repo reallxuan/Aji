@@ -6,10 +6,12 @@ import { resetGameStore } from '../game/gameStore';
 import { renderWithGame } from '../game/renderWithGame';
 import { makeSnapshot } from '../game/testing';
 import { PanelSizeContext } from '../layout/usePanelWidth';
+import { resetProfileStore, useProfileStore } from '../engine/profileStore';
 import { PanelHeader } from './PanelHeader';
 
 afterEach(() => {
   resetGameStore();
+  resetProfileStore();
   useDeviceStore.getState().update({ interfaceScale: DEFAULT_DEVICE_SETTINGS.interfaceScale });
 });
 
@@ -79,4 +81,29 @@ describe('PanelHeader', () => {
     await mount(0);
     expect(rowOf('Previous move')).toBe('main');
   });
+
+  // The engine profile chip (P2 M4) takes about 160 px more on the title row.
+  it.each([
+    [700, 'moves'],
+    [800, 'main'],
+  ])(
+    'with the engine profile chip, a %ipx panel puts the moves on the %s row',
+    async (width, row) => {
+      useProfileStore.setState({
+        profiles: [
+          {
+            id: 'own-1',
+            name: 'b18 Homebrew',
+            current: true,
+            source: { kind: 'own', katago: '/k', model: '/m.bin.gz', config: '/c.cfg' },
+          },
+        ],
+        devOverride: false,
+      });
+      await mount(width);
+      expect(screen.getByRole('button', { name: /b18 Homebrew/ })).toBeInTheDocument();
+      expect(rowOf(TITLE)).toBe('main');
+      expect(rowOf('Previous move')).toBe(row);
+    },
+  );
 });
