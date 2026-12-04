@@ -94,3 +94,12 @@ filter and opening a room as a snapshot are built; see
 [the list design](../../docs/superpowers/specs/2026-12-04-live-games-list-design.md). The recommendation above
 ("do not ship the secret") still stands: what changed is that signing now uses the user's own credential
 instead of a constant in this repository.
+
+## Addendum, 2026-12-05
+
+The owner removed the configuration step. Aji now reads the home page, follows the desktop bundle it names, and
+parses the `AppKey` and `appSecret` literals from that bundle; the values stay in memory for the session and are
+not written to `settings.json` or recorded here. The bundle URL's cache stamp changes on every Yike build, so it
+is read fresh each run. This is still the B2 signature, not a key in the repository: the recommendation above
+("do not ship the secret") is unchanged. The maintenance cost noted here ("breaks whenever Yike redeploys the
+bundle") now falls on the bundle parser rather than on a manual update.

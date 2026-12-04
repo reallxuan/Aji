@@ -36,7 +36,6 @@ const ERROR_CODES: Record<ErrorCode, true> = {
   engineDevOverride: true,
   engineOwnFile: true,
   engineConsoleRefused: true,
-  liveKeyMissing: true,
   liveKeyRejected: true,
   liveUnavailable: true,
   liveNoGame: true,

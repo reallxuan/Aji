@@ -72,9 +72,4 @@ path: string | null, } | { "type": "engineConsoleLines", lines: Array<ConsoleLin
 /**
  * The id KataGo's replies to the query carry.
  */
-id: string, } | { "type": "liveList", 
-/**
- * False when no source has a key yet: the interface asks for one instead of showing an
- * empty list.
- */
-configured: boolean, games: Array<LiveGame>, } | { "type": "liveKey", configured: boolean, } | { "type": "ok" };
+id: string, } | { "type": "liveList", games: Array<LiveGame>, } | { "type": "ok" };

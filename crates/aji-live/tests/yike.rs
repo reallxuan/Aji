@@ -1,7 +1,10 @@
 //! Parsing and signing, against answers Yike gave on 2026-12-04 and kept in `tests/fixtures/`.
 //! Nothing here touches the network.
 
-use aji_live::yike::{check_sum, parse_detail, parse_link, parse_list, signed_headers};
+use aji_live::yike::{
+    bundle_url, check_sum, credentials_from_bundle, parse_detail, parse_link, parse_list,
+    signed_headers,
+};
 use aji_live::{Credentials, LiveError, LiveStatus, RoomId};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -173,7 +176,45 @@ fn the_signature_is_sha1_of_secret_nonce_and_time() {
 }
 
 #[test]
-fn the_signed_headers_carry_the_users_key_and_no_account() {
+fn the_home_page_names_the_desktop_bundle() {
+    // Yike writes the attribute unquoted and stamps the URL on every build.
+    let html = "<script type=text/javascript \
+        src=/static/js/desktop.0123456789abcdef.js?1796366033538></script>";
+    assert_eq!(
+        bundle_url(html).as_deref(),
+        Some("https://home.yikeweiqi.com/static/js/desktop.0123456789abcdef.js?1796366033538")
+    );
+    // A quoted attribute works too, and a page without the bundle names nothing.
+    let quoted = r#"<script src="/static/js/desktop.abc.js"></script>"#;
+    assert_eq!(
+        bundle_url(quoted).as_deref(),
+        Some("https://home.yikeweiqi.com/static/js/desktop.abc.js")
+    );
+    assert_eq!(bundle_url("<html><body>no scripts</body></html>"), None);
+}
+
+#[test]
+fn the_bundle_carries_the_signing_key() {
+    // The shape of the bundle's signing helper, with made-up values.
+    let js = r#"((u={appSecret:"test-secret",AppKey:"test-key"}).appSecret+s)"#;
+    assert_eq!(
+        credentials_from_bundle(js),
+        Some(Credentials {
+            app_key: "test-key".to_owned(),
+            app_secret: "test-secret".to_owned(),
+        })
+    );
+    // Copying the values into the headers is not a literal, and a sentence is not a key.
+    assert_eq!(credentials_from_bundle("return{AppKey:u.AppKey}"), None);
+    assert_eq!(
+        credentials_from_bundle(r#"{AppKey:"not a key",appSecret:"test-secret"}"#),
+        None
+    );
+    assert_eq!(credentials_from_bundle(""), None);
+}
+
+#[test]
+fn the_signed_headers_carry_the_sources_key_and_no_account() {
     let key = Credentials {
         app_key: " an-app-key ".to_owned(),
         app_secret: "a-secret".to_owned(),
@@ -195,24 +236,4 @@ fn the_signed_headers_carry_the_users_key_and_no_account() {
     assert_eq!(get("usertoken").as_deref(), Some("-1"), "no account");
     assert_eq!(get("Platform").as_deref(), Some("H5"));
     assert!(Credentials::default().is_set().eq(&false));
-}
-
-#[tokio::test]
-async fn the_list_without_a_key_asks_for_nothing() {
-    aji_live::ensure_crypto_provider();
-    let source = aji_live::yike::YikeSource::new(reqwest::Client::new());
-    // No runtime could reach the network here: `NoKey` comes back before any request.
-    assert_eq!(
-        source.list(&Credentials::default()).await,
-        Err(LiveError::NoKey)
-    );
-    assert_eq!(
-        source
-            .list(&Credentials {
-                app_key: "  ".to_owned(),
-                app_secret: "s".to_owned(),
-            })
-            .await,
-        Err(LiveError::NoKey)
-    );
 }

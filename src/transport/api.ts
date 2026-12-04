@@ -330,29 +330,10 @@ export async function sendConsole(transport: Transport, query: string): Promise<
 
 // --- Live professional games -----------------------------------------------------------------
 
-export interface LiveList {
-  /** False when no key has been entered yet: ask for one instead of showing an empty list. */
-  configured: boolean;
-  games: LiveGame[];
-}
-
-export async function getLiveList(transport: Transport): Promise<LiveList> {
-  const { configured, games } = await expectType(transport, { type: 'liveList' }, 'liveList');
-  return { configured, games };
-}
-
-/** Stores the key in the local settings; whether one is set now. It is never sent back. */
-export async function setLiveKey(
-  transport: Transport,
-  appKey: string,
-  appSecret: string,
-): Promise<boolean> {
-  return (await expectType(transport, { type: 'liveSetKey', appKey, appSecret }, 'liveKey'))
-    .configured;
-}
-
-export async function clearLiveKey(transport: Transport): Promise<boolean> {
-  return (await expectType(transport, { type: 'liveClearKey' }, 'liveKey')).configured;
+/** The live rooms now upcoming, live and finished. */
+export async function getLiveList(transport: Transport): Promise<LiveGame[]> {
+  const { games } = await expectType(transport, { type: 'liveList' }, 'liveList');
+  return games;
 }
 
 export const openLiveGame = (transport: Transport, id: string, expectedRevision?: number) =>

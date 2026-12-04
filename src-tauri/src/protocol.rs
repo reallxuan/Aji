@@ -188,15 +188,9 @@ pub enum Request {
     GameScore {
         mode: ScoreMode,
     },
-    /// The live rooms the sources list now. `configured` is false when no source has a key yet.
+    /// The live rooms the sources list now. A source reads its own signing key, so there is
+    /// nothing to configure (plan 2026-12-04, decision L1).
     LiveList,
-    /// Enters the key a signed source needs. The key is the user's own: Aji ships none, and never
-    /// sends it back (plan 2026-12-04, decision L1).
-    LiveSetKey {
-        app_key: String,
-        app_secret: String,
-    },
-    LiveClearKey,
     /// Replaces the game with a live room's record. `id` is a room id or a link from the source's
     /// web client.
     LiveOpen {
@@ -354,13 +348,7 @@ pub enum Response {
         id: String,
     },
     LiveList {
-        /// False when no source has a key yet: the interface asks for one instead of showing an
-        /// empty list.
-        configured: bool,
         games: Vec<LiveGame>,
-    },
-    LiveKey {
-        configured: bool,
     },
     Ok,
 }
@@ -700,9 +688,7 @@ pub enum ErrorCode {
     /// The console refused a query; `detail` is why (`notJson`, `search`, `terminateAll`,
     /// `terminateOther`).
     EngineConsoleRefused,
-    /// A live source needs a key and none has been entered.
-    LiveKeyMissing,
-    /// A live source rejected the key entered.
+    /// A live source rejected the key it read from the source's own web client.
     LiveKeyRejected,
     /// A live source did not answer, or answered something Aji does not read.
     LiveUnavailable,

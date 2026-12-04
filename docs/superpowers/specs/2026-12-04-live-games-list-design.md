@@ -1,7 +1,8 @@
 # Live games: the list of Yike rooms: design
 
-- Date: 2026-12-04
-- Status: Built on `feat/live-games` for the owner's decision B2. What is in the build is at the end.
+- Date: 2026-12-04, revised 2026-12-05
+- Status: Built on `feat/live-games`. The owner revised decision 1 on 2026-12-05: the key is read from
+  Yike's web client automatically, so there is no configuration step. What is in the build is at the end.
 - Placement: first slice of M2 in [the live games plan](../plans/2026-12-04-live-games.md). M1 (following a
   game move by move) is not part of it.
 - Inputs: the plan, [the spike note](../../../research_notes/围棋直播棋谱来源调研/yike_live_list_spike.md).
@@ -11,23 +12,30 @@
 
 The plan's decision L1 asked where the list of live games comes from, and offered three routes: A, Yike's own
 hall page in an Aji window; B, signing requests with the key embedded in Yike's web pages; C, access granted by
-Yike. The owner asked on 2026-12-04 whether Aji could read the list directly, and then chose **B2**: the same
-signed requests as B, but with the key the user enters in Aji's settings, so no key ships in this repository and
-the repository stays public and AGPL. **[Decided]**
+Yike. The owner asked on 2026-12-04 whether Aji could read the list directly, and first chose **B2**: the same
+signed requests as B, but with a key the user entered in Aji's settings, so no key ships in this repository and
+the repository stays public and AGPL. **[Decided 2026-12-04]**
+
+On 2026-12-05 the owner asked for that configuration step to go: the key is not to be entered by anyone. The
+chosen replacement is the first half of B without the repository secret: the backend reads the home page, follows
+the desktop bundle it names, and takes the two constants Yike's own client signs with. It keeps them in memory for
+the session. Nothing is written to `settings.json`, no interface form exists, and the repository still records no
+key. **[Decided 2026-12-05]**
 
 The spike measured the endpoint (the note above): unsigned it answers `1403 invalid access token`; with a correct
 `CheckSum` it answers `1200` and the day's rooms; a wrong key, a wrong `CheckSum` or a missing one all answer
-`1403`. So the signature is a real check, and the key is a plain constant in Yike's own bundle, which is why B2
-can work without Aji shipping anything.
+`1403`. So the signature is a real check, and the key is a plain constant in Yike's own bundle, which is why
+reading it from that bundle works.
 
 ## Goals
 
-- The owner enters Yike's key once, and Aji lists the rooms now upcoming, live and finished, with the event, both
-  players, the move count, the status and the start time.
+- Aji lists the rooms now upcoming, live and finished, with the event, both players, the move count, the status
+  and the start time, with no key for the user to enter.
 - One click opens a room's record as the current game, replacing the open game with the usual guard.
-- The key never travels back to the interface, never appears in a log, and can be cleared.
-- No key, a rejected key, a source that is down, a room without a record: one clear message each, and nothing
-  else breaks.
+- The key stays in the backend's memory for the session: it is never written to the settings, never travels to
+  the interface, and never appears in a log.
+- A source that is down, a bundle whose key Yike rejects, a room without a record: one clear message each, and
+  nothing else breaks.
 
 ## Non-goals
 
@@ -59,8 +67,8 @@ can work without Aji shipping anything.
 
 | # | Decision | Choice |
 |---|---|---|
-| 1 | Where the key comes from | The user enters it; `Credentials` lives in `settings.json` under `live.yike` **[Decided]** |
-| 2 | How the key travels | Only from the interface to the backend (`liveSetKey`); the backend reports `configured` and never the value. `liveClearKey` removes the field from `settings.json` rather than writing empty strings **[Proposed]** |
+| 1 | Where the key comes from | Read from Yike's public web client: the home page names its desktop bundle, the bundle carries `AppKey` and `appSecret`, the source parses both **[Decided 2026-12-05]** |
+| 2 | Where the key lives | In `YikeSource`'s memory for the session, so a list, a refresh and an open all reuse it; a rejected key is reread once and then reported. Nothing is written to `settings.json`, and no request carries it back to the interface **[Proposed]** |
 | 3 | The crate | `crates/aji-live`, depending on `aji-core` for nothing yet and on no other workspace crate **[Proposed]** |
 | 4 | The football filter | Drop rooms whose event name contains 球, in the crate, with a test over a recorded list **[Proposed]** |
 | 5 | Opening a room | `liveOpen` fetches the record and installs it through the same path as `gameOpen` (one shared `install_game`), so warnings, the tree, the trend and the engine's position behave as they do for a file **[Proposed]** |
@@ -69,51 +77,60 @@ can work without Aji shipping anything.
 ## Shape
 
 ```
-Request::LiveList      -> Response::LiveList { configured, games: Vec<LiveGame> }
-Request::LiveSetKey    -> Response::LiveKey { configured }
-Request::LiveClearKey  -> Response::LiveKey { configured }
+Request::LiveList      -> Response::LiveList { games: Vec<LiveGame> }
 Request::LiveOpen{id}  -> Response::Game            (a room id or a link from the web client)
 ```
 
 - `crates/aji-live/src/lib.rs`: `LiveStatus`, `RoomId` (decimal, at most ten digits), `Credentials`,
   `LiveSummary`, `LiveRecord`, `LiveError`, and `ensure_crypto_provider`.
-- `crates/aji-live/src/yike.rs`: `YikeSource` (`list`, `fetch`), `parse_link`, `check_sum`, `signed_headers`,
-  `parse_list`, `parse_detail`. The signature is `SHA1(appSecret + nonce + curTime)`, lower-case hex, sent with
-  `AppKey`, `Nonce`, `CurTime`, `version` (96813 today) and `usertoken: -1` (no account).
-- `src-tauri/src/settings.rs`: `LiveSettings { yike: Option<Credentials> }`, `save_live_key`.
-- `src-tauri/src/service.rs`: `live_list`, `live_set_key`, `live_clear_key`, `live_open`, and `install_game`,
-  which `game_open` now shares.
-- Frontend: a live panel opened from the game menu, with the list, a refresh, and the key form.
+- `crates/aji-live/src/yike.rs`: `YikeSource` (`list`, `fetch`), `bundle_url`, `credentials_from_bundle`,
+  `parse_link`, `check_sum`, `signed_headers`, `parse_list`, `parse_detail`. `list` reads the key on its first
+  call: the home page's desktop bundle, `src=/static/js/desktop.<hash>.js?<stamp>`, then its `AppKey` and
+  `appSecret` literals. The signature is `SHA1(appSecret + nonce + curTime)`, lower-case hex, sent with
+  `AppKey`, `Nonce`, `CurTime`, `version` (96813 today) and `usertoken: -1` (no account). The key is kept in a
+  `Mutex` shared by clones of the source.
+- `src-tauri/src/settings.rs`: no live field. A `live` block left in an older `settings.json` is ignored.
+- `src-tauri/src/service.rs`: `live_list`, `live_open`, and `install_game`, which `game_open` now shares.
+- Frontend: a live panel opened from the game menu, with the list and a refresh. No form.
 
 ## Failures, and what each says
 
 | Cause | Code | The interface |
 |---|---|---|
-| No key entered | `liveKeyMissing` | Asks for one, not an error |
-| Yike's `1403` | `liveKeyRejected` | "Yike rejected the key" and the form again |
-| `1405`, another status, no answer, HTML | `liveUnavailable` | "The source did not answer" and a retry |
+| Yike's `1403` after a fresh read | `liveKeyRejected` | "Yike rejected the key from its web client", and a retry |
+| `1405`, another status, no answer, HTML, a bundle with no key | `liveUnavailable` | "The source did not answer" and a retry |
 | A room with no record, or an id that is not one | `liveNoGame` | One message, the game stays as it was |
 
 ## Known limitation
 
-The key is stored in plain text in `settings.json`, like every other local setting, and it is readable by anyone
-who can read that file. A keychain entry would be better and is a candidate follow-up; it is not done here because
-it adds a platform store to the app's first secret. The key is Yike's, not the user's account password, and the
-design keeps it out of the repository, the logs and every reply.
+The key is a constant in Yike's public bundle, so the read breaks when Yike redeploys with a different bundle
+name, a different constant name or a different signing scheme. The bundle URL carries a cache stamp that changes
+on every build, so the URL itself is read fresh each run rather than remembered. When the read fails, the panel
+says the source did not answer; when Yike rejects the literal the source did find, the panel says so. `version`,
+the other value the signed request carries, still comes from `CLIENT_VERSION` rather than from the bundle; a
+`1405` is reported as a source that did not answer rather than retried with a newer version.
+
+The key exists only in the process's memory. It is not written to `settings.json`, sent to the interface or
+logged.
 
 ## Not in this change
 
 - M1's following loop: the plan's L7 schedule, the append and correction operations, the live line, the marker.
   Until it exists, a room is fetched once when opened, and Refresh in the panel opens it again.
-- A settings-page row for the key: the panel holds the form, which keeps the key next to the feature that needs
-  it. A settings row is a possible follow-up.
+- Reading `version` from the bundle alongside the key, which would keep a Yike deploy from failing with `1405`.
 - The source's name and the room's link written into the saved record (plan 5.2), and pasting a link anywhere on
   the board: both arrive with M1, with the live line that shows where the game came from.
-- Tests that touch Yike: the crate's tests run on recorded answers, the service's tests on a key-less context.
+- Tests that touch Yike's live pages: the crate's tests run on recorded answers and synthetic bundles.
 
 ## Built
 
-- `crates/aji-live`: the crate, the Yike source, four recorded answers in `tests/fixtures/`, and 13 tests.
-- `src-tauri`: the settings field, the four messages, the four error codes, and the shared `install_game`.
+- `crates/aji-live`: the crate, the Yike source, four recorded answers in `tests/fixtures/`, and 14 tests.
+- `src-tauri`: the two messages, the three error codes, and the shared `install_game`.
 - `src/transport/generated/`: `LiveStatus`, `LiveGame` and the widened `Request`, `Response` and `ErrorCode`.
 - Frontend: `src/live/`, the API functions, the menu entry and the tests.
+
+## Revision, 2026-12-05
+
+The owner replaced the entered key with the automatic read described above. Removed: the `live.yike` settings
+field, `save_live_key`, `liveSetKey`/`liveClearKey`, `Response::LiveKey`, `liveKeyMissing` and the panel's form.
+Added: `bundle_url`, `credentials_from_bundle`, the source's in-memory key and its one reread on `1403`.

@@ -1,7 +1,7 @@
 # Live Games Plan: Following Professional Tournaments
 
 - Date: 2026-12-04
-- Status: L1 decided on 2026-12-04 as **B2** (the list signed with a key the user enters in Aji's settings, no key in this repository). The list slice is built: see [the list design](../specs/2026-12-04-live-games-list-design.md). The owner's talk with Yike may still bring C, which would replace B2's key with one Yike grants.
+- Status: L1 decided on 2026-12-04 as **B2**, then revised on 2026-12-05: the list is signed with the key Aji reads from Yike's own web client, so the user enters nothing and the repository still records no key. The list slice is built: see [the list design](../specs/2026-12-04-live-games-list-design.md). The owner's talk with Yike may still bring C, which would replace the read key with one Yike grants.
 - Specs: [project charter](../specs/2026-11-19-aji-project-charter-design.md) (source of truth), [interface design](../specs/2026-11-19-aji-ui-design.md)
 - Inputs: the live-source research of 2026-12-04 (summarised in section 3), [Phase 2 plan](2026-11-21-phase-2-roadmap.md)
 - Markers follow the charter: **[Decided]**, **[Proposed]**, **[To verify]**.
@@ -48,7 +48,7 @@ The research read public pages and made a few anonymous, unsigned, read-only req
 
 | ID | Decision | Proposed default | Needed by |
 |---|---|---|---|
-| L1 | Where the list of live games comes from. **A:** Yike's own hall page in an Aji window; the owner picks a room there and Aji follows it through the unsigned room endpoint. No key ships, but it works on the desktop only. **B:** Aji signs requests to `v2/golive/list` with the key from Yike's web pages. A native list that also works on phones, but the key becomes public in this repository, and it may count as circumventing a technical measure. **B2:** the same signed requests, but the key is the user's own, entered in Aji's settings and never shipped or sent back. **C:** access granted by Yike. | **B2 [Decided 2026-12-04].** Signed requests, user-supplied key. B is rejected: an app secret in a public repository. C still preferred if Yike grants an endpoint or a key. A remains the fallback for a user who has no key | M2, built |
+| L1 | Where the list of live games comes from. **A:** Yike's own hall page in an Aji window; the owner picks a room there and Aji follows it through the unsigned room endpoint. No key ships, but it works on the desktop only. **B:** Aji signs requests to `v2/golive/list` with the key from Yike's web pages. A native list that also works on phones, but the key becomes public in this repository, and it may count as circumventing a technical measure. **B2:** the same signed requests, but the key comes from Yike's own public bundle, read at runtime and kept in memory, so nothing is entered and nothing is shipped in this repository. **C:** access granted by Yike. | **B2 [Decided 2026-12-04, revised 2026-12-05].** Signed requests, key read from Yike's web client. B's repository secret stays rejected. C still preferred if Yike grants an endpoint or a key | M2, built |
 | L2 | Yike's commentary | Not shown in M1. It is Yike's work, not a fact of the game. If Yike agrees (L1 C), it can show with attribution | M1 |
 | L3 | The order against the rest of Phase 2 | M1 now, since it does not depend on L1. Then Phase 2 M4 part 3 and acceptance while L1 is settled. M2 after `v0.2.0` | Now |
 | L4 | The charter's Phase 6 "Fox kifu download", which Fox's agreement 7.2 also covers | Change it to opening SGF files the owner downloads from Fox's own app, and drop the download by username | Phase 6 |
@@ -143,7 +143,7 @@ M1 ──► (L1 settled) ──► S1 ──► M2
 ### S1. List spike
 
 - **If L1 is A:** a window loads `home.yikeweiqi.com/#/live`. Choosing a room is caught by the backend as a room id, on WKWebView and WebView2. The hall is a hash-routed single-page app, so this is **[To verify]**: Tauri's navigation callback may not see a hash change, and reading the window's URL on a timer is the fallback to try.
-- ~~**If L1 is B:**~~ Done as part of B2, without a shipped key: one signed request with the user's key answers `1200` and the day's rooms; the server checks the `CheckSum`, and a wrong one is `1403`, not a warning. See the spike note.
+- ~~**If L1 is B:**~~ Done as part of B2, without a shipped key: one signed request answers `1200` and the day's rooms; the server checks the `CheckSum`, and a wrong one is `1403`, not a warning. Since 2026-12-05 the key comes from Yike's bundle, which the source reads and keeps for the session. See the spike note and the design's revision section.
 - **If L1 is C:** whatever Yike provides is tried.
 - In each case, also find which field marks professional games (L6).
 

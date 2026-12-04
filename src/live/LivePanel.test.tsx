@@ -36,36 +36,11 @@ function mount(answer: (request: Request) => Response | Promise<Response> | unde
   return { ...harness, closed: () => closed };
 }
 
-it('asks for the key when none is configured and saves the typed values', async () => {
-  let configured = false;
-  const { requests } = mount((request) => {
-    if (request.type === 'liveList') return { type: 'liveList', configured, games: [] };
-    if (request.type === 'liveSetKey') {
-      configured = true;
-      return { type: 'liveKey', configured: true };
-    }
-    return undefined;
-  });
-  const save = await screen.findByRole('button', { name: 'Save' });
-  expect(save).toBeDisabled();
-  expect(screen.getByLabelText('App secret')).toHaveAttribute('type', 'password');
-  fireEvent.change(screen.getByLabelText('App key'), { target: { value: 'key-1' } });
-  fireEvent.change(screen.getByLabelText('App secret'), { target: { value: 'secret-1' } });
-  expect(save).toBeEnabled();
-  await act(async () => {
-    fireEvent.click(save);
-  });
-  expect(requests).toContainEqual({ type: 'liveSetKey', appKey: 'key-1', appSecret: 'secret-1' });
-  expect(await screen.findByText('No live games right now.')).toBeInTheDocument();
-});
-
 it('shows a loading line while the list runs', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
   mount((request) =>
-    request.type === 'liveList'
-      ? gate.then(() => ({ type: 'liveList', configured: true, games: [] }))
-      : undefined,
+    request.type === 'liveList' ? gate.then(() => ({ type: 'liveList', games: [] })) : undefined,
   );
   expect(screen.getByText('Loading…')).toBeInTheDocument();
   await act(async () => {
@@ -80,7 +55,6 @@ it('lists the games in the order the backend sent them', async () => {
     request.type === 'liveList'
       ? {
           type: 'liveList',
-          configured: true,
           games: [
             room(),
             room({
@@ -127,7 +101,7 @@ it('lists the games in the order the backend sent them', async () => {
 it('a row opens the game through the guard and closes the panel', async () => {
   const opened = makeSnapshot({ revision: 8, gameRevision: 5 });
   const { requests, closed } = mount((request) => {
-    if (request.type === 'liveList') return { type: 'liveList', configured: true, games: [room()] };
+    if (request.type === 'liveList') return { type: 'liveList', games: [room()] };
     if (request.type === 'liveOpen') return { type: 'game', snapshot: opened, warnings: [] };
     return undefined;
   });
@@ -143,30 +117,20 @@ it('a row opens the game through the guard and closes the panel', async () => {
   expect(closed()).toBe(1);
 });
 
-it('shows the error text when the list fails', async () => {
+it('shows the error text when the list fails, and retries on Refresh', async () => {
+  let attempts = 0;
   mount((request) => {
-    if (request.type === 'liveList') throw new TransportError('liveUnavailable', 'down');
-    return undefined;
+    if (request.type !== 'liveList') return undefined;
+    attempts += 1;
+    if (attempts === 1) throw new TransportError('liveUnavailable', 'down');
+    return { type: 'liveList', games: [room()] };
   });
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Yike did not answer. Try again later.',
   );
-});
-
-it('clears the key and asks for a new one', async () => {
-  let configured = true;
-  const { requests } = mount((request) => {
-    if (request.type === 'liveList') return { type: 'liveList', configured, games: [] };
-    if (request.type === 'liveClearKey') {
-      configured = false;
-      return { type: 'liveKey', configured: false };
-    }
-    return undefined;
-  });
-  await screen.findByText('No live games right now.');
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Clear Key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   });
-  expect(requests).toContainEqual({ type: 'liveClearKey' });
-  expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument();
+  expect(await screen.findByText('Spring Cup')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

@@ -13,13 +13,13 @@
 //!
 //! [Yike](https://home.yikeweiqi.com/) relays domestic and international tournaments with an
 //! operator in each room. Following a room needs no credentials. Listing the rooms does: the
-//! endpoint is signed, and the key the signing needs is the one Yike's own web client ships. Aji
-//! ships no key of its own. The owner of the installation enters Yike's key in Aji's settings
-//! ([`Credentials`]), and Aji signs with that; see decision L1 in the plan for why, and
+//! endpoint is signed, and the key the signing needs is the one Yike's own web client carries.
+//! Aji reads that key from the client's public bundle the first time it lists rooms, keeps it for
+//! the session ([`Credentials`]) and asks the user for nothing; see decision L1 in the plan and
 //! `docs/superpowers/specs/2026-12-04-live-games-list-design.md` for the shape of this code.
 //!
-//! Nothing in this crate talks to a source that needs signing unless the user has entered a key,
-//! and a rejected key is reported as such rather than retried.
+//! A rejected key is reported as such rather than retried forever: the source rereads the bundle
+//! once, then gives up.
 
 use std::fmt;
 
@@ -85,9 +85,9 @@ impl fmt::Display for RoomId {
     }
 }
 
-/// The key a signed endpoint needs, as the user entered it in Aji's settings. Aji ships no key,
-/// and the frontend never reads one back: the settings page can replace or clear this, and that
-/// is all (see `liveSetKey` in the protocol).
+/// The key a signed endpoint needs, as Yike's web client carries it. Aji reads it from that
+/// client's public bundle and keeps it in memory for the session; it is never written to the
+/// settings, and the interface never sees it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Credentials {
@@ -136,8 +136,6 @@ pub struct LiveRecord {
 /// [`ErrorCode`]; this is for the log and for tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LiveError {
-    /// A signed endpoint, with no key entered in the settings.
-    NoKey,
     /// The source rejected the key.
     KeyRejected,
     /// The source wants a newer client than this one.
@@ -157,7 +155,6 @@ pub enum LiveError {
 impl fmt::Display for LiveError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoKey => f.write_str("no key is entered for this source"),
             Self::KeyRejected => f.write_str("the source rejected the key"),
             Self::ClientTooOld => f.write_str("the source asks for a newer client"),
             Self::Refused { status, message } => {

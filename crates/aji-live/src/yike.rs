@@ -6,12 +6,14 @@
 //!   room is called and who relays it. It answers anonymously today, and following a game needs
 //!   nothing else.
 //! - `v2/golive/list` returns the rooms now upcoming, live and recently finished. It checks a
-//!   request signature whose key Yike's own web client carries; Aji has none of its own and signs
-//!   with the key the user entered ([`Credentials`]).
+//!   request signature whose key Yike's own web client carries; Aji has none of its own. The first
+//!   list request reads the key from Yike's public web client ([`Credentials`]) and keeps it for
+//!   the rest of the session, so the panel needs no configuration.
 //!
 //! Both refuse a request without `Accept-Language: zh-CN`: the server answers such a request with
 //! an HTML 500. Every request here sends it.
 
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ring::digest;
@@ -28,6 +30,10 @@ pub const LIST_URL: &str = "https://api.yikeweiqi.com/v2/golive/list?p=1&since=0
 /// One room. The `v2` path needs the signature; this older one does not.
 pub const DETAIL_URL: &str = "https://api.yikeweiqi.com/golive/dtl?id=";
 
+/// Yike's web client. Its HTML names the JavaScript bundle that carries the signing key; reading
+/// the page and then that bundle is what lets Aji list rooms without asking for a key.
+pub const HOME_URL: &str = "https://home.yikeweiqi.com/";
+
 /// The client version the signed requests name. Yike bumps this with its own deploys; when it
 /// does, the old value stops being enough and the list fails with [`LiveError::ClientTooOld`]
 /// rather than pretending to work.
@@ -38,6 +44,9 @@ pub const ROOM_LINK: &str = "https://home.yikeweiqi.com/#/live/room/";
 
 /// A game record is far smaller than this; anything larger is not one.
 const MAX_BODY: usize = 2 * 1024 * 1024;
+
+/// A desktop bundle is a few hundred kilobytes; one past this is not the file Aji wants.
+const MAX_BUNDLE: usize = 8 * 1024 * 1024;
 
 /// Yike's list also carries football: its rooms are betting lines ("巴黎圣日耳曼客场让图卢兹1.5
 /// 球"), and their game record is a stub 19x19 SGF with no moves, so nothing in the payload but
@@ -61,6 +70,66 @@ pub fn parse_link(link: &str) -> Option<RoomId> {
     RoomId::new(id)
 }
 
+/// The URL of the desktop bundle a home page names. Yike writes it unquoted with a cache stamp,
+/// `src=/static/js/desktop.<hash>.js?<stamp>`, and both parts change on a deploy, so it is read
+/// from the page every time rather than remembered.
+pub fn bundle_url(html: &str) -> Option<String> {
+    let marker = "/static/js/desktop.";
+    let start = html.find(marker)?;
+    let rest = &html[start..];
+    let end = rest
+        .find(|c: char| c == '"' || c == '\'' || c == '>' || c.is_whitespace())
+        .unwrap_or(rest.len());
+    let path = &rest[..end];
+    if !path.contains(".js") {
+        return None;
+    }
+    Some(format!("{HOME_URL}{}", path.trim_start_matches('/')))
+}
+
+/// The AppKey and secret Yike's own web client signs with. The bundle builds the signed headers
+/// from an object literal, `{appSecret: "...", AppKey: "..."}`, so both values are plain strings
+/// there. Aji keeps them in memory only, and the repository records neither.
+pub fn credentials_from_bundle(js: &str) -> Option<Credentials> {
+    Some(Credentials {
+        app_key: literal(js, &["AppKey", "appKey", "appkey"])?,
+        app_secret: literal(js, &["appSecret", "AppSecret", "appsecret"])?,
+    })
+}
+
+/// The value of the first `name: "..."` whose string looks like a key. The bundle also writes
+/// `AppKey: u.AppKey` when it copies the value into its headers, which this skips over.
+fn literal(js: &str, names: &[&str]) -> Option<String> {
+    for name in names {
+        let mut from = 0;
+        while let Some(at) = js[from..].find(name) {
+            let start = from + at;
+            from = start + name.len();
+            let Some(rest) = js[from..].trim_start().strip_prefix(':') else {
+                continue;
+            };
+            let rest = rest.trim_start();
+            let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+                continue;
+            };
+            let body = &rest[quote.len_utf8()..];
+            let Some(end) = body.find(quote) else {
+                continue;
+            };
+            let value = &body[..end];
+            // Real values are short tokens; this keeps a sentence or a code expression out.
+            if (8..=128).contains(&value.len())
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Some(value.to_owned());
+            }
+        }
+    }
+    None
+}
+
 /// The signature Yike's web client sends: `SHA1(appSecret + nonce + curTime)`, lower-case hex.
 pub fn check_sum(app_secret: &str, nonce: u64, cur_time: u64) -> String {
     let digest = digest::digest(
@@ -70,8 +139,8 @@ pub fn check_sum(app_secret: &str, nonce: u64, cur_time: u64) -> String {
     hex::encode(digest.as_ref())
 }
 
-/// The headers a signed request carries. The user's own key goes in `AppKey`; `usertoken` names
-/// no account, which is what keeps the call read-only.
+/// The headers a signed request carries. `AppKey` is Yike's own, read from its web client;
+/// `usertoken` names no account, which is what keeps the call read-only.
 pub fn signed_headers(key: &Credentials, nonce: u64, cur_time: u64) -> Vec<(&'static str, String)> {
     vec![
         ("AppKey", key.app_key.trim().to_owned()),
@@ -100,10 +169,13 @@ fn fresh_nonce() -> u64 {
         .map_or(0, |elapsed| elapsed.as_nanos() as u64)
 }
 
-/// Yike's two endpoints over one client. Cheap to clone: the client is a handle.
+/// Yike's two endpoints over one client. Cheap to clone: the client and the cached key are
+/// handles.
 #[derive(Clone)]
 pub struct YikeSource {
     client: reqwest::Client,
+    /// The signing key read from Yike's web client, kept for the session.
+    key: Arc<Mutex<Option<Credentials>>>,
 }
 
 impl YikeSource {
@@ -112,27 +184,81 @@ impl YikeSource {
     /// its own does not panic (the app installs it too; a second install is a no-op).
     pub fn new(client: reqwest::Client) -> Self {
         crate::ensure_crypto_provider();
-        Self { client }
-    }
-
-    /// The official rooms, Go only. Needs the user's key: without one the answer is
-    /// [`LiveError::NoKey`] and no request is made.
-    pub async fn list(&self, key: &Credentials) -> Result<Vec<LiveSummary>, LiveError> {
-        if !key.is_set() {
-            return Err(LiveError::NoKey);
+        Self {
+            client,
+            key: Arc::default(),
         }
-        let body = self.get(LIST_URL, Some(key)).await?;
-        parse_list(&body)
     }
 
-    /// One room. Reads nothing about the account behind the key, so it needs none.
+    /// The official rooms, Go only. The key comes from Yike's web client: read once, kept for the
+    /// session. If Yike rejects it (a redeploy can change it), the read is repeated once.
+    pub async fn list(&self) -> Result<Vec<LiveSummary>, LiveError> {
+        let mut reread = true;
+        loop {
+            let key = self.credentials().await?;
+            match self
+                .get(LIST_URL, Some(&key))
+                .await
+                .and_then(|body| parse_list(&body))
+            {
+                Err(LiveError::KeyRejected) if reread => {
+                    self.forget_credentials();
+                    reread = false;
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// One room. Reads nothing about an account, so it needs no key.
     pub async fn fetch(&self, room: &RoomId) -> Result<LiveRecord, LiveError> {
         let url = format!("{DETAIL_URL}{room}");
         let body = self.get(&url, None).await?;
         parse_detail(room, &body)
     }
 
+    /// The signing key, from the session's cache or from Yike's web client.
+    async fn credentials(&self) -> Result<Credentials, LiveError> {
+        if let Some(key) = self.cached_credentials() {
+            return Ok(key);
+        }
+        let key = self.read_credentials().await?;
+        *self.key.lock().unwrap_or_else(|e| e.into_inner()) = Some(key.clone());
+        Ok(key)
+    }
+
+    /// Reads the home page for the bundle it names, then the bundle for its two constants.
+    async fn read_credentials(&self) -> Result<Credentials, LiveError> {
+        let html = self.get(HOME_URL, None).await?;
+        let url = bundle_url(&String::from_utf8_lossy(&html))
+            .ok_or_else(|| LiveError::NotJson("the home page names no desktop bundle".into()))?;
+        let js = self.get_bundle(&url).await?;
+        credentials_from_bundle(&String::from_utf8_lossy(&js))
+            .ok_or_else(|| LiveError::NotJson("the desktop bundle carries no signing key".into()))
+    }
+
+    fn cached_credentials(&self) -> Option<Credentials> {
+        self.key.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn forget_credentials(&self) {
+        *self.key.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    async fn get_bundle(&self, url: &str) -> Result<Vec<u8>, LiveError> {
+        self.get_with(url, None, MAX_BUNDLE).await
+    }
+
     async fn get(&self, url: &str, signed: Option<&Credentials>) -> Result<Vec<u8>, LiveError> {
+        self.get_with(url, signed, MAX_BODY).await
+    }
+
+    async fn get_with(
+        &self,
+        url: &str,
+        signed: Option<&Credentials>,
+        limit: usize,
+    ) -> Result<Vec<u8>, LiveError> {
         let mut request = self.client.get(url).header("Accept-Language", "zh-CN");
         if let Some(key) = signed {
             let (nonce, now) = (fresh_nonce(), now_millis());
@@ -152,9 +278,9 @@ impl YikeSource {
             .bytes()
             .await
             .map_err(|e| LiveError::Network(e.to_string()))?;
-        if bytes.len() > MAX_BODY {
+        if bytes.len() > limit {
             return Err(LiveError::NotJson(format!(
-                "the body is over {MAX_BODY} bytes"
+                "the body is over {limit} bytes"
             )));
         }
         Ok(bytes.to_vec())
