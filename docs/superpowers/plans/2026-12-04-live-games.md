@@ -1,7 +1,7 @@
 # Live Games Plan: Following Professional Tournaments
 
 - Date: 2026-12-04
-- Status: Draft for the owner. Decision L1 (where the list of live games comes from) waits on the owner's talk with Yike. Everything else in this plan can be decided without it.
+- Status: L1 decided on 2026-12-04 as **B2** (the list signed with a key the user enters in Aji's settings, no key in this repository). The list slice is built: see [the list design](../specs/2026-12-04-live-games-list-design.md). The owner's talk with Yike may still bring C, which would replace B2's key with one Yike grants.
 - Specs: [project charter](../specs/2026-11-19-aji-project-charter-design.md) (source of truth), [interface design](../specs/2026-11-19-aji-ui-design.md)
 - Inputs: the live-source research of 2026-12-04 (summarised in section 3), [Phase 2 plan](2026-11-21-phase-2-roadmap.md)
 - Markers follow the charter: **[Decided]**, **[Proposed]**, **[To verify]**.
@@ -48,7 +48,7 @@ The research read public pages and made a few anonymous, unsigned, read-only req
 
 | ID | Decision | Proposed default | Needed by |
 |---|---|---|---|
-| L1 | Where the list of live games comes from. **A:** Yike's own hall page in an Aji window; the owner picks a room there and Aji follows it through the unsigned room endpoint. No key ships, but it works on the desktop only. **B:** Aji signs requests to `v2/golive/list` with the key from Yike's web pages. A native list that also works on phones, but the key becomes public in this repository, and it may count as circumventing a technical measure. **C:** access granted by Yike | **Waiting on the owner's talk with Yike.** C if Yike agrees. Otherwise A, if spike S1 shows it works | M2 |
+| L1 | Where the list of live games comes from. **A:** Yike's own hall page in an Aji window; the owner picks a room there and Aji follows it through the unsigned room endpoint. No key ships, but it works on the desktop only. **B:** Aji signs requests to `v2/golive/list` with the key from Yike's web pages. A native list that also works on phones, but the key becomes public in this repository, and it may count as circumventing a technical measure. **B2:** the same signed requests, but the key is the user's own, entered in Aji's settings and never shipped or sent back. **C:** access granted by Yike. | **B2 [Decided 2026-12-04].** Signed requests, user-supplied key. B is rejected: an app secret in a public repository. C still preferred if Yike grants an endpoint or a key. A remains the fallback for a user who has no key | M2, built |
 | L2 | Yike's commentary | Not shown in M1. It is Yike's work, not a fact of the game. If Yike agrees (L1 C), it can show with attribution | M1 |
 | L3 | The order against the rest of Phase 2 | M1 now, since it does not depend on L1. Then Phase 2 M4 part 3 and acceptance while L1 is settled. M2 after `v0.2.0` | Now |
 | L4 | The charter's Phase 6 "Fox kifu download", which Fox's agreement 7.2 also covers | Change it to opening SGF files the owner downloads from Fox's own app, and drop the download by username | Phase 6 |
@@ -79,7 +79,7 @@ These are **[Proposed]**. Each milestone design restates the parts it uses.
   ```
 
 - `LiveRecord` carries the SGF, the move count, the status (upcoming, live, finished), the result, the players, the event, and the link back to the room. When the list and the SGF disagree on colours (seen on Yike room 199660), the SGF wins.
-- **Yike, M1.** `parse_link` accepts `home.yikeweiqi.com/#/live/new-room/<id>/…`, `#/live/room/<id>/…` and `#/live/board/<id>`. `fetch` reads `golive/dtl?id=<id>` with `Accept-Language: zh-CN` (a `*` value makes the server answer HTTP 500). It ignores `Result.cmt` (L2). Its `list` is M2's and follows L1.
+- **Yike, M1.** `parse_link` accepts `home.yikeweiqi.com/#/live/new-room/<id>/…`, `#/live/room/<id>/…` and `#/live/board/<id>`. `fetch` reads `golive/dtl?id=<id>` with `Accept-Language: zh-CN` (a `*` value makes the server answer HTTP 500). It ignores `Result.cmt` (L2). Its `list` is `v2/golive/list?official=1`, signed (B2), and drops the football rooms the response also carries.
 - **HTTP.** The same client settings as the manifest fetch in `aji-manager` (rustls on `ring`, the system proxy) and a user agent naming Aji and its version. M1's design decides whether the builder moves somewhere both crates can use. No new dependency is expected.
 - **Off switch.** A backend setting turns live games off, and each source can be turned off on its own. A source that fails (an endpoint gone, a new status code, HTML where JSON was expected) gives the user one clear message and breaks nothing else.
 
@@ -143,7 +143,7 @@ M1 ──► (L1 settled) ──► S1 ──► M2
 ### S1. List spike
 
 - **If L1 is A:** a window loads `home.yikeweiqi.com/#/live`. Choosing a room is caught by the backend as a room id, on WKWebView and WebView2. The hall is a hash-routed single-page app, so this is **[To verify]**: Tauri's navigation callback may not see a hash change, and reading the window's URL on a timer is the fallback to try.
-- **If L1 is B:** one signed request to `v2/golive/list`, made only after the owner has accepted B and L9. Two third-party projects disagreed in October 2026 about what the server checks.
+- ~~**If L1 is B:**~~ Done as part of B2, without a shipped key: one signed request with the user's key answers `1200` and the day's rooms; the server checks the `CheckSum`, and a wrong one is `1403`, not a warning. See the spike note.
 - **If L1 is C:** whatever Yike provides is tried.
 - In each case, also find which field marks professional games (L6).
 
@@ -151,7 +151,7 @@ M1 ──► (L1 settled) ──► S1 ──► M2
 
 **Before building, to the owner:** the design and mockup of the list (or the hall window), and its small-screen form.
 
-**Build:** the list (5.4) for the route L1 chose, the Go-only and professional filters (L6), and opening a game from the list through M1's follow.
+**Build:** the list (5.4) for the route L1 chose, the Go-only and professional filters (L6), and opening a game from the list through M1's follow. **Built so far (B2):** the list, its Go-only filter, and opening a room as a snapshot; the professional filter (L6) has no field to use and stays a heuristic; opening from the list does not yet follow the game (M1).
 
 **Exit (Mac, then Windows):** on a tournament day, the list shows the day's pro games, and opening one follows it as in M1.
 
