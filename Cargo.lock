@@ -23,6 +23,7 @@ version = "0.1.0"
 dependencies = [
  "aji-core",
  "aji-engine",
+ "aji-live",
  "aji-manager",
  "base64 0.22.1",
  "serde",
@@ -64,6 +65,20 @@ dependencies = [
  "tokio",
  "ts-rs",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "aji-live"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "ts-rs",
 ]
 
 [[package]]

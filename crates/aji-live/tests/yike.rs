@@ -1,0 +1,218 @@
+//! Parsing and signing, against answers Yike gave on 2026-12-04 and kept in `tests/fixtures/`.
+//! Nothing here touches the network.
+
+use aji_live::yike::{check_sum, parse_detail, parse_link, parse_list, signed_headers};
+use aji_live::{Credentials, LiveError, LiveStatus, RoomId};
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/tests/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("the fixture is committed")
+}
+
+fn room(id: &str) -> RoomId {
+    RoomId::new(id).expect("a fixture's id is a number")
+}
+
+#[test]
+fn the_list_keeps_go_and_drops_football() {
+    let rooms = parse_list(&fixture("list-official.json")).expect("a recorded list parses");
+    assert_eq!(rooms.len(), 18, "two of the twenty rooms are football");
+    assert!(
+        rooms.iter().all(|room| !room.event.contains('球')),
+        "no football line survives"
+    );
+    let first = &rooms[0];
+    assert_eq!(first.room.as_str(), "199703");
+    assert_eq!(first.status, LiveStatus::Live);
+    assert_eq!(first.event, "高水平对弈");
+    assert_eq!(first.black, "晓晓");
+    assert_eq!(first.white, "天天");
+    assert_eq!(first.date, "2026-12-04");
+    assert_eq!(first.start_time, "23:00");
+    assert_eq!(first.relayed_by.as_deref(), Some("弈客直播员"));
+}
+
+#[test]
+fn an_upcoming_and_a_finished_room_read_alike() {
+    let rooms = parse_list(&fixture("list-official.json")).expect("a recorded list parses");
+    let upcoming = rooms
+        .iter()
+        .find(|room| room.start_time == "12:30" && room.status == LiveStatus::Upcoming)
+        .expect("the list has an upcoming round");
+    assert!(upcoming.event.contains("湾区杯"));
+    assert_eq!(upcoming.moves, 0);
+    assert_eq!(upcoming.result, None);
+    let finished = rooms
+        .iter()
+        .find(|room| room.room.as_str() == "199660")
+        .expect("the list has the Wu Qingyuan Cup room");
+    assert_eq!(finished.status, LiveStatus::Finished);
+    assert_eq!(finished.moves, 242);
+    assert_eq!(finished.result.as_deref(), Some("白中盘胜"));
+}
+
+#[test]
+fn a_finished_room_gives_its_whole_sgf() {
+    let record = parse_detail(&room("199660"), &fixture("detail-finished.json"))
+        .expect("a recorded room parses");
+    assert_eq!(record.room.as_str(), "199660");
+    assert_eq!(record.moves, 242);
+    assert_eq!(record.status, LiveStatus::Finished);
+    assert_eq!(record.result.as_deref(), Some("白中盘胜"));
+    assert_eq!(record.event, "第9届吴清源杯世界女子公开赛16强赛");
+    assert_eq!(record.black, "陆敏全");
+    assert_eq!(record.white, "仲邑堇");
+    assert!(record.sgf.starts_with("(;GM[1]FF[4]"));
+    assert_eq!(record.sgf.matches(';').count(), 243, "a root and 242 moves");
+    assert_eq!(
+        aji_live::yike::room_link(&record.room),
+        "https://home.yikeweiqi.com/#/live/room/199660"
+    );
+}
+
+#[test]
+fn a_live_room_can_be_read_before_it_ends() {
+    let record = parse_detail(&room("199703"), &fixture("detail-live.json"))
+        .expect("a recorded room parses");
+    assert_eq!(record.status, LiveStatus::Live);
+    assert_eq!(record.result, None);
+    assert!(record.moves > 0);
+}
+
+#[test]
+fn a_room_without_a_record_is_an_error() {
+    let body = br#"{"Status":1200,"Result":{"live":{"Content":"","HandsCount":"0"}}}"#;
+    assert_eq!(parse_detail(&room("1"), body), Err(LiveError::Empty));
+    let body = br#"{"Status":1200,"Result":{"live":null}}"#;
+    assert_eq!(parse_detail(&room("1"), body), Err(LiveError::Empty));
+}
+
+#[test]
+fn a_rejected_key_is_reported_as_such() {
+    let body = br#"{"Status":1403,"Result":[],"Message":"invalid access token"}"#;
+    assert_eq!(parse_list(body), Err(LiveError::KeyRejected));
+}
+
+#[test]
+fn an_old_client_and_an_html_page_are_reported() {
+    let body = br#"{"Status":1405,"Result":[],"Message":"please update"}"#;
+    assert!(matches!(parse_list(body), Err(LiveError::ClientTooOld)));
+    let body = br#"{"Status":1500,"Result":[],"Message":"boom"}"#;
+    assert!(matches!(
+        parse_list(body),
+        Err(LiveError::Refused { status: 1500, .. })
+    ));
+    // Yike answers some requests with an HTML 500 page instead of JSON.
+    let html = b"<!DOCTYPE html><html><body><h1>500 Internal Server Error</h1></body></html>";
+    assert!(matches!(parse_list(html), Err(LiveError::NotJson(_))));
+    assert!(matches!(
+        parse_detail(&room("1"), html),
+        Err(LiveError::NotJson(_))
+    ));
+}
+
+#[test]
+fn a_room_the_source_does_not_list_still_reads() {
+    // The football rooms are dropped from the list, but their record still parses: the filter is
+    // the list's, not the parser's.
+    let record = parse_detail(&room("199679"), &fixture("detail-football.json"))
+        .expect("a recorded room parses");
+    assert_eq!(record.status, LiveStatus::Upcoming);
+    assert_eq!(record.moves, 0);
+    assert!(record.sgf.starts_with("(;GM[1]"));
+}
+
+#[test]
+fn links_from_yikes_web_client_find_the_room() {
+    for link in [
+        "https://home.yikeweiqi.com/#/live/room/199660",
+        "https://home.yikeweiqi.com/#/live/room/199660/2",
+        "https://home.yikeweiqi.com/#/live/new-room/199660/1",
+        "https://home.yikeweiqi.com/#/live/board/199660",
+        "home.yikeweiqi.com/#/live/room/199660?from=wx",
+        "#/live/room/199660",
+    ] {
+        assert_eq!(
+            parse_link(link).as_ref().map(RoomId::as_str),
+            Some("199660"),
+            "{link}"
+        );
+    }
+    for link in [
+        "https://home.yikeweiqi.com/#/live",
+        "https://home.yikeweiqi.com/#/gonews/detail/30401",
+        "https://home.yikeweiqi.com/#/live/room/abc",
+        "https://home.yikeweiqi.com/#/live/room/",
+        "",
+        "199660",
+    ] {
+        assert_eq!(parse_link(link), None, "{link}");
+    }
+}
+
+#[test]
+fn a_room_id_is_a_decimal_number() {
+    assert!(RoomId::new("199660").is_some());
+    assert!(RoomId::new("0").is_some());
+    assert!(RoomId::new("").is_none());
+    assert!(RoomId::new("1996 60").is_none());
+    assert!(RoomId::new("19966012345").is_none(), "over ten digits");
+    assert!(RoomId::new("-1").is_none());
+}
+
+#[test]
+fn the_signature_is_sha1_of_secret_nonce_and_time() {
+    // A vector computed independently of this code.
+    assert_eq!(
+        check_sum("secret", 123, 1_700_000_000_000),
+        "d77d3790b17d33646886141e8a38ab65fde3c21f"
+    );
+}
+
+#[test]
+fn the_signed_headers_carry_the_users_key_and_no_account() {
+    let key = Credentials {
+        app_key: " an-app-key ".to_owned(),
+        app_secret: "a-secret".to_owned(),
+    };
+    let headers: Vec<(&str, String)> = signed_headers(&key, 123, 1_700_000_000_000);
+    let get = |name: &str| {
+        headers
+            .iter()
+            .find(|(header, _)| *header == name)
+            .map(|(_, value)| value.clone())
+    };
+    assert_eq!(get("AppKey").as_deref(), Some("an-app-key"), "trimmed");
+    assert_eq!(get("Nonce").as_deref(), Some("123"));
+    assert_eq!(get("CurTime").as_deref(), Some("1700000000000"));
+    assert_eq!(
+        get("CheckSum").as_deref(),
+        Some(check_sum("a-secret", 123, 1_700_000_000_000).as_str())
+    );
+    assert_eq!(get("usertoken").as_deref(), Some("-1"), "no account");
+    assert_eq!(get("Platform").as_deref(), Some("H5"));
+    assert!(Credentials::default().is_set().eq(&false));
+}
+
+#[tokio::test]
+async fn the_list_without_a_key_asks_for_nothing() {
+    aji_live::ensure_crypto_provider();
+    let source = aji_live::yike::YikeSource::new(reqwest::Client::new());
+    // No runtime could reach the network here: `NoKey` comes back before any request.
+    assert_eq!(
+        source.list(&Credentials::default()).await,
+        Err(LiveError::NoKey)
+    );
+    assert_eq!(
+        source
+            .list(&Credentials {
+                app_key: "  ".to_owned(),
+                app_secret: "s".to_owned(),
+            })
+            .await,
+        Err(LiveError::NoKey)
+    );
+}
