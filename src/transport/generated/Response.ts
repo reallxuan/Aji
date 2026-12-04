@@ -14,6 +14,7 @@ import type { HardwareReport } from "./HardwareReport";
 import type { ImportedNetwork } from "./ImportedNetwork";
 import type { JobSnapshot } from "./JobSnapshot";
 import type { LicenceInfo } from "./LicenceInfo";
+import type { LiveGame } from "./LiveGame";
 import type { NetworkList } from "./NetworkList";
 import type { PositionKey } from "./PositionKey";
 import type { Preview } from "./Preview";
@@ -71,4 +72,9 @@ path: string | null, } | { "type": "engineConsoleLines", lines: Array<ConsoleLin
 /**
  * The id KataGo's replies to the query carry.
  */
-id: string, } | { "type": "ok" };
+id: string, } | { "type": "liveList", 
+/**
+ * False when no source has a key yet: the interface asks for one instead of showing an
+ * empty list.
+ */
+configured: boolean, games: Array<LiveGame>, } | { "type": "liveKey", configured: boolean, } | { "type": "ok" };

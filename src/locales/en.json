@@ -58,7 +58,11 @@
     "engineNoSuchProfile": "That engine is no longer in the list.",
     "engineDevOverride": "A development engine is set in settings.json, so engines cannot be switched here.",
     "engineOwnFile": "One of the chosen files cannot be used.",
-    "engineConsoleRefused": "The console did not send that query."
+    "engineConsoleRefused": "The console did not send that query.",
+    "liveKeyMissing": "Yike's live games need a key. Enter one in the live games panel.",
+    "liveKeyRejected": "Yike rejected that key. Copy it again from Yike's web client.",
+    "liveUnavailable": "Yike did not answer. Try again later.",
+    "liveNoGame": "That room has no game record."
   },
   "engine": {
     "state": {
@@ -737,6 +741,7 @@
     "size9": "9×9",
     "open": "Open…",
     "openRecent": "Open Recent",
+    "live": "Live Games",
     "noRecent": "No recent games",
     "missing": "Moved or deleted",
     "clearRecent": "Clear Recent",
@@ -932,6 +937,30 @@
     "scope": "Scope",
     "line": "Current line",
     "allBranches": "All branches"
+  },
+  "live": {
+    "title": "Live Games",
+    "loading": "Loading…",
+    "refresh": "Refresh",
+    "clearKey": "Clear Key",
+    "keyExplain": "Aji does not include a key. Copy the app key and app secret from Yike's web client in your browser.",
+    "keyStored": "The key is stored only in this computer's local settings.",
+    "appKey": "App key",
+    "appSecret": "App secret",
+    "save": "Save",
+    "empty": "No live games right now.",
+    "openFailed": "Could not open the live game",
+    "versus": "{{black}} vs {{white}}",
+    "moves_one": "{{count}} move",
+    "moves_other": "{{count}} moves",
+    "startsAt": "Starts {{date}} at {{time}}",
+    "result": "Result: {{result}}",
+    "relayedBy": "Relayed by {{name}}",
+    "status": {
+      "upcoming": "Upcoming",
+      "live": "Live",
+      "finished": "Finished"
+    }
   },
   "swings": {
     "by": "By",

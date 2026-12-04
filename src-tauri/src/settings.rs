@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use aji_core::game::AnalysisRules;
 use aji_engine::EngineFiles;
+use aji_live::Credentials;
 use aji_manager::install::DownloadSource;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,17 @@ pub struct Settings {
     /// Stored flat: `language`, `theme`, `discLines`, `visitLimit`, `defaultRules`,
     /// `showCoordinates` and `perspective`.
     pub ui: UiSettings,
+    /// The live sources' credentials, under `live`; empty until the user enters one.
+    pub live: LiveSettings,
+}
+
+/// What the live sources need from the user. Aji ships no key of its own (plan 2026-12-04,
+/// decision L1), so this holds only what the owner of the installation typed in.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSettings {
+    /// Yike's request-signing key. `None` until the user enters one.
+    pub yike: Option<Credentials>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -176,6 +188,7 @@ pub fn load_settings(path: &Path) -> Result<Settings, SettingsError> {
     let defaults = UiSettings::default();
     let settings = Settings {
         dev_engine: field(&map, "devEngine"),
+        live: field(&map, "live").unwrap_or_default(),
         download_source: field(&map, "downloadSource").unwrap_or_default(),
         accepted_licences: field(&map, "acceptedLicences").unwrap_or_default(),
         ui: UiSettings {
@@ -235,6 +248,19 @@ pub fn save_ui_settings(path: &Path, ui: &UiSettings) -> Result<(), SettingsErro
             for (key, value) in fields {
                 map.insert(key, value);
             }
+        }
+    })
+}
+
+/// Replaces the live credentials, or removes them when `key` is `None`. Removing the field
+/// entirely keeps the file free of empty secrets, and of a key the user has just cleared.
+pub fn save_live_key(path: &Path, key: Option<&Credentials>) -> Result<(), SettingsError> {
+    update_settings(path, |map| match key {
+        Some(key) => {
+            map.insert("live".to_owned(), serde_json::json!({ "yike": key }));
+        }
+        None => {
+            map.remove("live");
         }
     })
 }
@@ -341,6 +367,29 @@ mod tests {
         let path = dir.path().join("settings.json");
         std::fs::write(&path, text).unwrap();
         path
+    }
+
+    #[test]
+    fn the_live_key_round_trips_and_clears() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let key = aji_live::Credentials {
+            app_key: "k".to_owned(),
+            app_secret: "s".to_owned(),
+        };
+        save_live_key(&path, Some(&key)).unwrap();
+        let settings = load_settings(&path).unwrap();
+        assert_eq!(settings.live.yike.as_ref(), Some(&key));
+        // Other fields survive a change to this one.
+        save_ui_settings(&path, &UiSettings::default()).unwrap();
+        assert_eq!(load_settings(&path).unwrap().live.yike.as_ref(), Some(&key));
+        save_live_key(&path, None).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("appSecret"),
+            "no empty secret is left behind"
+        );
+        assert_eq!(load_settings(&path).unwrap().live.yike, None);
     }
 
     #[test]

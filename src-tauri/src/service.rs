@@ -18,13 +18,16 @@ use aji_manager::install::{
 use base64::Engine as _;
 use tokio::sync::{Mutex, mpsc, watch};
 
+use aji_live::yike::YikeSource;
+use aji_live::{Credentials, LiveError, RoomId};
+
 use crate::game::{GameSession, OpenError, Refusal};
 use crate::protocol::{
-    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, OsKind, PickPurpose, ProtocolError,
-    Request, Response, RunningEngine, ScoreMode, ScoreView, TrendChange,
+    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, LiveGame, OsKind, PickPurpose,
+    ProtocolError, Request, Response, RunningEngine, ScoreMode, ScoreView, TrendChange,
 };
 use crate::settings::{
-    Settings, UiSettings, load_settings, record_accepted_licences, save_ui_settings,
+    Settings, UiSettings, load_settings, record_accepted_licences, save_live_key, save_ui_settings,
     update_settings,
 };
 use crate::{follow, lizzie};
@@ -49,6 +52,8 @@ pub struct AppContext {
     pub game: Arc<Mutex<GameSession>>,
     /// The trend's line and the job's passes, as the engine's events update them.
     pub follow: Arc<std::sync::Mutex<crate::follow::Follow>>,
+    /// Yike's live rooms. Reads only; needs the user's key for the list.
+    pub live: YikeSource,
 }
 
 /// Asks the user for a file. Blocking: call it through `spawn_blocking`.
@@ -330,6 +335,16 @@ pub async fn handle(ctx: &AppContext, request: Request) -> Result<Response, Prot
         Request::CacheClear { scope } => return cache_clear(ctx, scope).await,
         Request::CacheStats => Ok(Response::CacheStats(ctx.engine.cache_stats().await)),
         Request::GameScore { mode } => return game_score(ctx, mode).await,
+        Request::LiveList => return live_list(ctx).await,
+        Request::LiveSetKey {
+            app_key,
+            app_secret,
+        } => return live_set_key(ctx, &app_key, &app_secret),
+        Request::LiveClearKey => return live_clear_key(ctx),
+        Request::LiveOpen {
+            id,
+            expected_revision,
+        } => return live_open(ctx, &id, expected_revision).await,
     }
     .map_err(Into::into)
 }
@@ -678,8 +693,27 @@ async fn game_open(
     })
     .await
     .map_err(|e| error(ErrorCode::Internal, e.to_string()))??;
+    install_game(
+        ctx,
+        next,
+        rows,
+        Some(expected_revision),
+        ui.analyse_on_open.then_some(ui.job_options),
+    )
+    .await
+}
+
+/// Takes a parsed game as the session's, and tells every client: the snapshot, the tree, the
+/// trend, and the engine's position. `analyse` starts a whole-game job once all of that is out.
+async fn install_game(
+    ctx: &AppContext,
+    next: GameSession,
+    rows: Vec<Row>,
+    expected_revision: Option<u64>,
+    analyse: Option<crate::job::JobOptions>,
+) -> Result<Response, ProtocolError> {
     let mut session = ctx.game.lock().await;
-    check_revision(&session, Some(expected_revision))?;
+    check_revision(&session, expected_revision)?;
     follow::stop_job(ctx).await;
     session.replace(next);
     // Before the position goes out, so a stored row shows at once.
@@ -691,12 +725,135 @@ async fn game_open(
         tree: session.tree(),
     });
     push_trend(ctx, &session, TrendChange::Reset).await;
-    if ui.analyse_on_open
-        && let Err(e) = follow::start_on(ctx, &session, ui.job_options).await
+    if let Some(options) = analyse
+        && let Err(e) = follow::start_on(ctx, &session, options).await
     {
         eprintln!("aji: cannot analyse the opened game: {}", e.message);
     }
     Ok(reply)
+}
+
+/// The user's Yike key, from the settings. A key that is only whitespace counts as none.
+fn live_credentials(ctx: &AppContext) -> Option<Credentials> {
+    let settings = load_settings(&ctx.settings_path).ok()?;
+    settings.live.yike.filter(Credentials::is_set)
+}
+
+async fn live_list(ctx: &AppContext) -> Result<Response, ProtocolError> {
+    let Some(key) = live_credentials(ctx) else {
+        // No key yet is not an error: the interface asks for one.
+        return Ok(Response::LiveList {
+            configured: false,
+            games: Vec::new(),
+        });
+    };
+    let rooms = ctx.live.list(&key).await.map_err(ProtocolError::from)?;
+    Ok(Response::LiveList {
+        configured: true,
+        games: rooms.into_iter().map(live_game).collect(),
+    })
+}
+
+fn live_game(room: aji_live::LiveSummary) -> LiveGame {
+    LiveGame {
+        id: room.room.as_str().to_owned(),
+        link: aji_live::yike::room_link(&room.room),
+        event: room.event,
+        black: room.black,
+        white: room.white,
+        date: room.date,
+        start_time: room.start_time,
+        moves: room.moves,
+        status: room.status,
+        result: room.result,
+        relayed_by: room.relayed_by,
+    }
+}
+
+/// Stores the key in the settings. It is never sent back, so this reports only whether one is
+/// set.
+fn live_set_key(
+    ctx: &AppContext,
+    app_key: &str,
+    app_secret: &str,
+) -> Result<Response, ProtocolError> {
+    let key = Credentials {
+        app_key: app_key.trim().to_owned(),
+        app_secret: app_secret.trim().to_owned(),
+    };
+    if !key.is_set() {
+        return Err(error(
+            ErrorCode::LiveKeyMissing,
+            "both parts of the key are needed",
+        ));
+    }
+    save_live_key(&ctx.settings_path, Some(&key))
+        .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
+    Ok(Response::LiveKey { configured: true })
+}
+
+fn live_clear_key(ctx: &AppContext) -> Result<Response, ProtocolError> {
+    save_live_key(&ctx.settings_path, None)
+        .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
+    Ok(Response::LiveKey { configured: false })
+}
+
+/// Opens a live room's record as the game. A room id and a link from the source's web client are
+/// both accepted, since that is what a user has at hand.
+async fn live_open(
+    ctx: &AppContext,
+    id: &str,
+    expected_revision: Option<u64>,
+) -> Result<Response, ProtocolError> {
+    let room = RoomId::new(id)
+        .or_else(|| aji_live::yike::parse_link(id))
+        .ok_or_else(|| {
+            error(
+                ErrorCode::LiveNoGame,
+                "the id is not a room id or a room link",
+            )
+        })?;
+    let record = ctx.live.fetch(&room).await.map_err(ProtocolError::from)?;
+    let ui = ui_settings(ctx);
+    let name = format!("yike-{room}.sgf");
+    let bytes = record.sgf.clone();
+    let defaults = ui.default_rules;
+    let next = tokio::task::spawn_blocking(move || {
+        let mut session =
+            GameSession::open(&name, bytes.as_bytes(), defaults).map_err(ProtocolError::from)?;
+        session.open_at_end();
+        Ok::<_, ProtocolError>(session)
+    })
+    .await
+    .map_err(|e| error(ErrorCode::Internal, e.to_string()))??;
+    install_game(
+        ctx,
+        next,
+        Vec::new(),
+        expected_revision,
+        ui.analyse_on_open.then_some(ui.job_options),
+    )
+    .await
+}
+
+impl From<LiveError> for ProtocolError {
+    fn from(error: LiveError) -> Self {
+        let code = match &error {
+            LiveError::NoKey => ErrorCode::LiveKeyMissing,
+            LiveError::KeyRejected => ErrorCode::LiveKeyRejected,
+            LiveError::Empty => ErrorCode::LiveNoGame,
+            LiveError::ClientTooOld
+            | LiveError::Refused { .. }
+            | LiveError::Http(_)
+            | LiveError::Network(_)
+            | LiveError::NotJson(_) => ErrorCode::LiveUnavailable,
+        };
+        ProtocolError {
+            code,
+            message: error.to_string(),
+            detail: None,
+        }
+    }
 }
 
 async fn update_game(
@@ -1053,6 +1210,13 @@ mod tests {
                 GameSession::new(19, AnalysisRules::Chinese).unwrap(),
             )),
             follow: Arc::default(),
+            live: aji_live::yike::YikeSource::new(
+                aji_manager::manifest::http_client(
+                    "Aji/test",
+                    aji_manager::manifest::ClientOptions::default(),
+                )
+                .unwrap(),
+            ),
         }
     }
 
@@ -1078,6 +1242,89 @@ mod tests {
     const CUDA_ENGINE: &str = "katago-v1.18.2-cuda12.8-cudnn9.8.0-windows-x64";
     const NETWORK: &str = "kata1-tf3-b11c768-s12382M-d6533M";
     const CUDA_EULA: &str = "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07";
+
+    #[tokio::test]
+    async fn the_live_list_without_a_key_asks_for_one() {
+        // Without a key there is nothing to sign with, so the interface is told to ask for one
+        // rather than shown an empty list or an error.
+        assert_eq!(
+            handle(&ctx(), Request::LiveList).await,
+            Ok(Response::LiveList {
+                configured: false,
+                games: Vec::new()
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn the_live_key_is_written_to_the_settings_and_never_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = ctx_in(dir.path(), None);
+        assert_eq!(
+            handle(
+                &ctx,
+                Request::LiveSetKey {
+                    app_key: " an-app-key ".into(),
+                    app_secret: " a-secret ".into(),
+                },
+            )
+            .await,
+            Ok(Response::LiveKey { configured: true })
+        );
+        let json = settings_json(&ctx);
+        assert_eq!(json["live"]["yike"]["appKey"], "an-app-key", "trimmed");
+        assert_eq!(json["live"]["yike"]["appSecret"], "a-secret");
+        assert_eq!(
+            handle(&ctx, Request::LiveClearKey).await,
+            Ok(Response::LiveKey { configured: false })
+        );
+        assert_eq!(settings_json(&ctx).get("live"), None, "the field is gone");
+    }
+
+    #[tokio::test]
+    async fn an_empty_live_key_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = ctx_in(dir.path(), None);
+        assert_eq!(
+            handle(
+                &ctx,
+                Request::LiveSetKey {
+                    app_key: "  ".into(),
+                    app_secret: "s".into(),
+                },
+            )
+            .await,
+            Err(error(
+                ErrorCode::LiveKeyMissing,
+                "both parts of the key are needed"
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn opening_something_that_is_not_a_room_is_refused_before_any_request() {
+        let ctx = ctx();
+        for id in ["", "abc", "https://home.yikeweiqi.com/#/live"] {
+            let replied = handle(
+                &ctx,
+                Request::LiveOpen {
+                    id: id.into(),
+                    expected_revision: None,
+                },
+            )
+            .await;
+            assert!(
+                matches!(
+                    replied,
+                    Err(ProtocolError {
+                        code: ErrorCode::LiveNoGame,
+                        ..
+                    })
+                ),
+                "{id}: {replied:?}"
+            );
+        }
+    }
 
     #[tokio::test]
     async fn setup_status_is_empty_before_any_job() {

@@ -10,6 +10,7 @@ use aji_core::{Color, Move, Point, PositionKey};
 use aji_engine::{
     AnalysisUpdate, CacheStats, ConsoleLine, EngineState, Loss, Rejection, TrendStats,
 };
+use aji_live::LiveStatus;
 pub use aji_manager::OsKind;
 use aji_manager::hardware::HardwareReport;
 use aji_manager::install::{
@@ -187,6 +188,23 @@ pub enum Request {
     GameScore {
         mode: ScoreMode,
     },
+    /// The live rooms the sources list now. `configured` is false when no source has a key yet.
+    LiveList,
+    /// Enters the key a signed source needs. The key is the user's own: Aji ships none, and never
+    /// sends it back (plan 2026-12-04, decision L1).
+    LiveSetKey {
+        app_key: String,
+        app_secret: String,
+    },
+    LiveClearKey,
+    /// Replaces the game with a live room's record. `id` is a room id or a link from the source's
+    /// web client.
+    LiveOpen {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        expected_revision: Option<u64>,
+        id: String,
+    },
 }
 
 /// The file `setupPickFile` asks for, which decides the dialog's filter.
@@ -335,7 +353,40 @@ pub enum Response {
         /// The id KataGo's replies to the query carry.
         id: String,
     },
+    LiveList {
+        /// False when no source has a key yet: the interface asks for one instead of showing an
+        /// empty list.
+        configured: bool,
+        games: Vec<LiveGame>,
+    },
+    LiveKey {
+        configured: bool,
+    },
     Ok,
+}
+
+/// One live room as the list shows it. Colours come from the source's list; the record it opens
+/// decides them for the board, which sometimes disagrees.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LiveGame {
+    /// The room's id at its source, as [`Request::LiveOpen`] takes it.
+    pub id: String,
+    pub event: String,
+    pub black: String,
+    pub white: String,
+    /// The source's own date, `YYYY-MM-DD`.
+    pub date: String,
+    /// The source's own start time, usually `HH:MM`.
+    pub start_time: String,
+    pub moves: u32,
+    pub status: LiveStatus,
+    pub result: Option<String>,
+    /// The source's operator for the room, when it names one.
+    pub relayed_by: Option<String>,
+    /// The room in a browser, for "open at the source".
+    pub link: String,
 }
 
 /// One selected-line node in the trend graph (design 5.3). Several nodes can share a move number:
@@ -649,6 +700,14 @@ pub enum ErrorCode {
     /// The console refused a query; `detail` is why (`notJson`, `search`, `terminateAll`,
     /// `terminateOther`).
     EngineConsoleRefused,
+    /// A live source needs a key and none has been entered.
+    LiveKeyMissing,
+    /// A live source rejected the key entered.
+    LiveKeyRejected,
+    /// A live source did not answer, or answered something Aji does not read.
+    LiveUnavailable,
+    /// The room holds no game record yet, or its id is not one (an upcoming room, a football one).
+    LiveNoGame,
 }
 
 #[cfg(test)]

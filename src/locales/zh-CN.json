@@ -58,7 +58,11 @@
     "engineNoSuchProfile": "这个引擎已不在列表中。",
     "engineDevOverride": "settings.json 里设置了开发引擎，这里不能切换引擎。",
     "engineOwnFile": "所选的文件中有一个不能使用。",
-    "engineConsoleRefused": "控制台没有发送这条查询。"
+    "engineConsoleRefused": "控制台没有发送这条查询。",
+    "liveKeyMissing": "弈客直播需要密钥，请在实时职业棋局面板中填写。",
+    "liveKeyRejected": "弈客拒绝了这个密钥，请从弈客网页版重新复制。",
+    "liveUnavailable": "弈客没有回应，请稍后再试。",
+    "liveNoGame": "这个房间没有棋谱记录。"
   },
   "engine": {
     "state": {
@@ -737,6 +741,7 @@
     "size9": "9 路",
     "open": "打开棋谱…",
     "openRecent": "打开最近",
+    "live": "实时职业棋局",
     "noRecent": "暂无最近打开的棋谱",
     "missing": "已移动或删除",
     "clearRecent": "清除最近记录",
@@ -932,6 +937,30 @@
     "scope": "分析路线",
     "line": "当前路线",
     "allBranches": "所有分支"
+  },
+  "live": {
+    "title": "实时职业棋局",
+    "loading": "正在加载…",
+    "refresh": "刷新",
+    "clearKey": "清除密钥",
+    "keyExplain": "Aji 不自带密钥。请从浏览器里弈客围棋网页版客户端复制 app key 和 app secret。",
+    "keyStored": "密钥只保存在本机的设置中。",
+    "appKey": "App key",
+    "appSecret": "App secret",
+    "save": "保存",
+    "empty": "现在没有直播棋局。",
+    "openFailed": "无法打开直播棋局",
+    "versus": "{{black}} 对 {{white}}",
+    "moves_one": "{{count}} 手",
+    "moves_other": "{{count}} 手",
+    "startsAt": "{{date}} {{time}} 开始",
+    "result": "结果：{{result}}",
+    "relayedBy": "{{name}} 直播",
+    "status": {
+      "upcoming": "未开始",
+      "live": "进行中",
+      "finished": "已结束"
+    }
   },
   "swings": {
     "by": "按",
