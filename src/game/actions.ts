@@ -11,6 +11,7 @@ import {
   navigateGame,
   newGame,
   openGame,
+  openLiveGame,
   type GameReply,
 } from '../transport/api';
 import type { AnalysisRules } from '../transport/generated/AnalysisRules';
@@ -130,6 +131,21 @@ export async function openRecent(ctx: ActionContext, index: number): Promise<voi
     },
     entry.name,
   );
+}
+
+/** Opens a live room's record, with the same unsaved-changes guard as a file. */
+export async function openLive(ctx: ActionContext, id: string): Promise<void> {
+  try {
+    await beforeLeaving(ctx, 'open', async () => async (revision) => {
+      const reply = await openLiveGame(ctx.transport, id, revision);
+      const snapshot = apply(reply);
+      if (currentGame() !== snapshot.gameRevision) return;
+      // No fileToken: a live room is not a file, so saving asks for a name as usual.
+      showWarnings(reply.warnings, snapshot, ctx.t);
+    });
+  } catch (error) {
+    fail(ctx.t, ctx.t('live.openFailed').trim(), error);
+  }
 }
 
 const currentGame = () => useGameStore.getState().snapshot?.gameRevision;

@@ -13,6 +13,7 @@ import type { ImportedNetwork } from './generated/ImportedNetwork';
 import type { JobOptions } from './generated/JobOptions';
 import type { JobSnapshot } from './generated/JobSnapshot';
 import type { LicenceInfo } from './generated/LicenceInfo';
+import type { LiveGame } from './generated/LiveGame';
 import type { NetworkList } from './generated/NetworkList';
 import type { PickPurpose } from './generated/PickPurpose';
 import type { ProfileSummary } from './generated/ProfileSummary';
@@ -326,3 +327,14 @@ export async function sendConsole(transport: Transport, query: string): Promise<
   return (await expectType(transport, { type: 'engineConsoleSend', query }, 'engineConsoleSent'))
     .id;
 }
+
+// --- Live professional games -----------------------------------------------------------------
+
+/** The live rooms now upcoming, live and finished. */
+export async function getLiveList(transport: Transport): Promise<LiveGame[]> {
+  const { games } = await expectType(transport, { type: 'liveList' }, 'liveList');
+  return games;
+}
+
+export const openLiveGame = (transport: Transport, id: string, expectedRevision?: number) =>
+  gameReply(transport, { type: 'liveOpen', id, expectedRevision });

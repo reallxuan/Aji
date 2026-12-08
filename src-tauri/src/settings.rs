@@ -344,6 +344,21 @@ mod tests {
     }
 
     #[test]
+    fn a_stale_live_key_is_ignored() {
+        // Earlier builds stored Yike's key here; the auto-read build neither reads nor keeps it.
+        let dir = tempfile::tempdir().unwrap();
+        let json = serde_json::json!({
+            "live": {"yike": {"appKey": "k", "appSecret": "s"}},
+            "theme": "dark"
+        });
+        let settings = load_settings(&write(&dir, &json.to_string())).unwrap();
+        assert_eq!(settings.ui.theme, ThemePreference::Dark);
+        let mut expected = Settings::default();
+        expected.ui.theme = ThemePreference::Dark;
+        assert_eq!(settings, expected);
+    }
+
+    #[test]
     fn a_missing_file_gives_the_default() {
         let dir = tempfile::tempdir().unwrap();
         let settings = load_settings(&dir.path().join("settings.json")).unwrap();

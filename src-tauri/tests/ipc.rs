@@ -112,6 +112,9 @@ fn context() -> AppContext {
             aji_lib::game::GameSession::new(19, Default::default()).unwrap(),
         )),
         follow: Arc::default(),
+        live: aji_live::yike::YikeSource::new(
+            http_client("Aji/test", ClientOptions::default()).unwrap(),
+        ),
     }
 }
 

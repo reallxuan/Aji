@@ -371,6 +371,18 @@ pub fn run() {
                 settings.ui.cache_cap_mb,
             );
             let setup = start_setup(&version, data_dir.join("manifest"));
+            // The live sources: a short timeout, since a list is small and a game is fetched on
+            // the user's action.
+            let live = aji_live::yike::YikeSource::new(
+                http_client(
+                    &format!("Aji/{version}"),
+                    ClientOptions {
+                        timeout: Some(Duration::from_secs(10)),
+                        connect_timeout: Duration::from_secs(10),
+                    },
+                )
+                .map_err(|e| e.to_string())?,
+            );
             let source = watch::Sender::new(download_source(&settings));
             let installer = start_installer(
                 &version,
@@ -393,6 +405,7 @@ pub fn run() {
                 events: sink,
                 game: Arc::new(tokio::sync::Mutex::new(game)),
                 follow: Arc::default(),
+                live,
             };
             tauri::async_runtime::spawn(follow::follow_engine(ctx.clone(), followed));
             let console_sink = Arc::clone(&ctx.events);
