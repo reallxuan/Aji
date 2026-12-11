@@ -11,8 +11,13 @@
 //!   ([`Credentials`]) and keeps them for the rest of the session, so the panel needs no
 //!   configuration.
 //!
-//! Both refuse a request without `Accept-Language: zh-CN`: the server answers such a request with
-//! an HTML 500. Every request here sends it.
+//! - Yike's player database, also plain HTTPS JSON and unsigned, answers a name search
+//!   (`player_name_search`), a player's games by offset (`game_search_player`) and one game's SGF
+//!   (`game_sgf`). That is the archive behind the history tab; its SGF root is filled in from the
+//!   JSON before it reaches the board.
+//!
+//! All of them refuse a request without `Accept-Language: zh-CN`: the server answers such a request
+//! with an HTML 500. Every request here sends it.
 
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,15 +26,28 @@ use ring::digest;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
-use crate::{Credentials, LiveError, LiveRecord, LiveStatus, LiveSummary, RoomId};
+use crate::{
+    Credentials, GameId, HistoryPage, HistoryRecord, HistorySummary, LiveError, LivePage,
+    LiveRecord, LiveStatus, LiveSummary, PlayerHit, PlayerId, RoomId,
+};
 
-/// The rooms now upcoming, live and recently finished, official broadcasts only. Yike's own list
-/// also carries rooms users relay from their own games ("天元记谱", "隐智围棋"); `official=1` is
-/// what leaves those out.
-pub const LIST_URL: &str = "https://api.yikeweiqi.com/v2/golive/list?p=1&since=0&official=1";
+/// The rooms now upcoming, live and recently finished, official broadcasts only, one page at a
+/// time. Yike's own list also carries rooms users relay from their own games ("天元记谱",
+/// "隐智围棋"); `official=1` is what leaves those out. `p` pages back through older broadcasts.
+pub const LIST_URL: &str = "https://api.yikeweiqi.com/v2/golive/list";
 
 /// One room. The `v2` path needs the signature; this older one does not.
 pub const DETAIL_URL: &str = "https://api.yikeweiqi.com/golive/dtl?id=";
+
+/// A player's games by name, and their SGF, from Yike's public player database. These need no
+/// signature, and cover games back to at least 2008.
+pub const PLAYER_SEARCH_URL: &str = "https://home.yikeweiqi.com/player/api/player_name_search";
+pub const PLAYER_GAMES_URL: &str = "https://home.yikeweiqi.com/player/api/game_search_player";
+pub const PLAYER_SGF_URL: &str = "https://home.yikeweiqi.com/player/api/game_sgf";
+
+/// The list's fixed page size. The server sends this many rows per page; the football filter may
+/// leave fewer Go rooms, so `more` is decided on the raw count.
+const LIST_PAGE_SIZE: usize = 20;
 
 /// Yike's web client. Its HTML names the JavaScript bundle that carries the signing key; reading
 /// the page and then that bundle is what lets Aji list rooms without asking for a key.
@@ -240,15 +258,17 @@ impl YikeSource {
         }
     }
 
-    /// The official rooms, Go only. The key and client version come from Yike's web client: read
-    /// once, kept for the session. If a Yike deploy rotates the key or asks for a newer version
-    /// (the list answers `1403` or `1405`), both are read again once.
-    pub async fn list(&self) -> Result<Vec<LiveSummary>, LiveError> {
+    /// One page of official rooms, Go only. Page 1 is the newest; a higher page is older. The key
+    /// and client version come from Yike's web client: read once, kept for the session. If a Yike
+    /// deploy rotates the key or asks for a newer version (the list answers `1403` or `1405`), both
+    /// are read again once.
+    pub async fn list(&self, page: u32) -> Result<LivePage, LiveError> {
+        let url = format!("{LIST_URL}?p={}&since=0&official=1", page.max(1));
         let mut reread = true;
         loop {
             let key = self.credentials().await?;
             match self
-                .get(LIST_URL, Some(&key))
+                .get(&url, Some(&key))
                 .await
                 .and_then(|body| parse_list(&body))
             {
@@ -266,6 +286,33 @@ impl YikeSource {
         let url = format!("{DETAIL_URL}{room}");
         let body = self.get(&url, None).await?;
         parse_detail(room, &body)
+    }
+
+    /// The players whose name starts with `name`. The endpoint matches prefixes, so the caller
+    /// gets them all and can pick one; an exact name sorts first.
+    pub async fn search_players(&self, name: &str) -> Result<Vec<PlayerHit>, LiveError> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = format!("{PLAYER_SEARCH_URL}?key={}", encode_query(name));
+        let body = self.get(&url, None).await?;
+        parse_players(name, &body)
+    }
+
+    /// One offset-addressed page of a player's games, newest first.
+    pub async fn history(&self, pid: &PlayerId, start: u32) -> Result<HistoryPage, LiveError> {
+        let url = format!("{PLAYER_GAMES_URL}?pid={pid}&start={start}");
+        let body = self.get(&url, None).await?;
+        parse_history(&body)
+    }
+
+    /// One game's SGF from the player archive. Its root carries little; see
+    /// [`HistoryRecord::sgf_with_metadata`].
+    pub async fn history_record(&self, game: &GameId) -> Result<HistoryRecord, LiveError> {
+        let url = format!("{PLAYER_SGF_URL}?gid={game}");
+        let body = self.get(&url, None).await?;
+        parse_history_record(game, &body)
     }
 
     /// The signing key, from the session's cache or from Yike's web client.
@@ -375,6 +422,14 @@ mod lenient {
             _ => 0,
         })
     }
+
+    pub fn total<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+        Ok(match Value::deserialize(d)? {
+            Value::Number(n) => n.as_u64(),
+            Value::String(s) => s.trim().parse().ok(),
+            _ => None,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -439,11 +494,13 @@ fn text(value: &str) -> Option<String> {
 }
 
 /// The rooms a list shows: Go only, and only the ones whose status Aji knows.
-pub fn parse_list(body: &[u8]) -> Result<Vec<LiveSummary>, LiveError> {
+pub fn parse_list(body: &[u8]) -> Result<LivePage, LiveError> {
     let result = Envelope::read(body)?;
     let list: ListResult =
         serde_json::from_value(result).map_err(|e| LiveError::NotJson(e.to_string()))?;
-    Ok(list
+    // A full page may still hold football, which the filter drops; `more` follows the raw count.
+    let more = list.rooms.len() >= LIST_PAGE_SIZE;
+    let rooms = list
         .rooms
         .into_iter()
         .filter(|row| !row.game_name.contains(BALL_GAME_MARK))
@@ -461,7 +518,8 @@ pub fn parse_list(body: &[u8]) -> Result<Vec<LiveSummary>, LiveError> {
                 relayed_by: row.live_member.as_deref().and_then(text),
             })
         })
-        .collect())
+        .collect();
+    Ok(LivePage { rooms, more })
 }
 
 pub fn parse_detail(room: &RoomId, body: &[u8]) -> Result<LiveRecord, LiveError> {
@@ -486,4 +544,231 @@ pub fn parse_detail(room: &RoomId, body: &[u8]) -> Result<LiveRecord, LiveError>
         black: live.black_player.trim().to_owned(),
         white: live.white_player.trim().to_owned(),
     })
+}
+
+/// A player search answer: a prefix match, so several names may come back for one query.
+#[derive(Deserialize)]
+struct PlayerAnswer {
+    #[serde(default)]
+    matches: Vec<PlayerRow>,
+}
+
+#[derive(Deserialize)]
+struct PlayerRow {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    pid: String,
+}
+
+/// The players a search matched, exact name first. An entry whose `pid` is not a decimal id (the
+/// hex ids some player pages use) is dropped: the game-list endpoint does not accept it.
+pub fn parse_players(query: &str, body: &[u8]) -> Result<Vec<PlayerHit>, LiveError> {
+    let answer: PlayerAnswer =
+        serde_json::from_slice(body).map_err(|e| LiveError::NotJson(e.to_string()))?;
+    let mut players: Vec<PlayerHit> = answer
+        .matches
+        .into_iter()
+        .filter_map(|row| {
+            let name = row.name.trim();
+            let pid = PlayerId::new(row.pid.trim())?;
+            (!name.is_empty()).then(|| PlayerHit {
+                name: name.to_owned(),
+                pid,
+            })
+        })
+        .collect();
+    players.sort_by_key(|player| !player.name.eq_ignore_ascii_case(query.trim()));
+    players.dedup_by(|a, b| a.pid == b.pid);
+    Ok(players)
+}
+
+/// A player's game list: `total` is the whole archive, `games` one offset-addressed page.
+#[derive(Deserialize)]
+struct HistoryAnswer {
+    #[serde(default, deserialize_with = "lenient::total")]
+    total: Option<u64>,
+    #[serde(default)]
+    games: Vec<HistoryRow>,
+}
+
+#[derive(Deserialize)]
+struct HistoryRow {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    event: String,
+    #[serde(default)]
+    date: String,
+    #[serde(default)]
+    black: String,
+    #[serde(default)]
+    white: String,
+    #[serde(default)]
+    black_rank: String,
+    #[serde(default)]
+    white_rank: String,
+    #[serde(default)]
+    komi: String,
+    #[serde(default)]
+    result: String,
+}
+
+pub fn parse_history(body: &[u8]) -> Result<HistoryPage, LiveError> {
+    let answer: HistoryAnswer =
+        serde_json::from_slice(body).map_err(|e| LiveError::NotJson(e.to_string()))?;
+    let games = answer
+        .games
+        .into_iter()
+        .filter_map(|row| {
+            Some(HistorySummary {
+                game: GameId::new(row.id.trim())?,
+                event: row.event.trim().to_owned(),
+                date: row.date,
+                black: row.black.trim().to_owned(),
+                white: row.white.trim().to_owned(),
+                black_rank: row.black_rank.trim().to_owned(),
+                white_rank: row.white_rank.trim().to_owned(),
+                komi: parse_komi(&row.komi),
+                result: text(&row.result),
+            })
+        })
+        .collect();
+    let total = answer.total.unwrap_or(0).min(u64::from(u32::MAX)) as u32;
+    Ok(HistoryPage { total, games })
+}
+
+/// One archived game: the SGF and the metadata its root leaves out.
+#[derive(Deserialize)]
+struct RecordAnswer {
+    /// Present (and non-zero) when the archive has no such game.
+    #[serde(default)]
+    code: Option<i64>,
+    #[serde(default)]
+    sgf: String,
+    #[serde(default)]
+    komi: String,
+    #[serde(default)]
+    black: String,
+    #[serde(default)]
+    white: String,
+    #[serde(default)]
+    result: String,
+    #[serde(default)]
+    date: String,
+    #[serde(default)]
+    event: String,
+}
+
+pub fn parse_history_record(game: &GameId, body: &[u8]) -> Result<HistoryRecord, LiveError> {
+    let answer: RecordAnswer =
+        serde_json::from_slice(body).map_err(|e| LiveError::NotJson(e.to_string()))?;
+    if answer.code.is_some_and(|code| code != 0) {
+        return Err(LiveError::Empty);
+    }
+    let sgf = answer.sgf.trim().to_owned();
+    // A root with no second node is an empty record, not a game.
+    if sgf.is_empty() || second_node_start(&sgf).is_none() {
+        return Err(LiveError::Empty);
+    }
+    Ok(HistoryRecord {
+        game: game.clone(),
+        sgf,
+        event: answer.event.trim().to_owned(),
+        date: answer.date,
+        black: answer.black.trim().to_owned(),
+        white: answer.white.trim().to_owned(),
+        komi: parse_komi(&answer.komi),
+        result: text(&answer.result),
+    })
+}
+
+impl HistoryRecord {
+    /// The archive's SGF is `(;EV[];B[pd];...)`: the root holds only an empty event, and the
+    /// players, komi, result and date live in the JSON. Put them in the root before the moves, so
+    /// the board, the saved file and the game tree carry them. An SGF without a second node is
+    /// returned unchanged; the parser refuses those before this is called.
+    pub fn sgf_with_metadata(&self) -> String {
+        let Some(rest) = second_node_start(&self.sgf) else {
+            return self.sgf.clone();
+        };
+        let mut props = String::from("GM[1]FF[4]CA[UTF-8]SZ[19]");
+        if let Some(komi) = self.komi {
+            props.push_str(&format!("KM[{komi}]"));
+        }
+        push_text(&mut props, "PB", &self.black);
+        push_text(&mut props, "PW", &self.white);
+        if let Some(result) = &self.result {
+            push_text(&mut props, "RE", result);
+        }
+        push_text(&mut props, "DT", &self.date);
+        push_text(&mut props, "EV", &self.event);
+        format!("(;{props}{}", &self.sgf[rest..])
+    }
+}
+
+/// The index of the second `;` in an SGF, which starts the first move after the root node.
+/// Property values are skipped, including a `;` or `]` they contain, so a comment cannot confuse
+/// the scan.
+fn second_node_start(sgf: &str) -> Option<usize> {
+    let mut in_value = false;
+    let mut escaped = false;
+    let mut root_seen = false;
+    for (index, byte) in sgf.bytes().enumerate() {
+        if in_value {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b']' {
+                in_value = false;
+            }
+            continue;
+        }
+        match byte {
+            b'[' => in_value = true,
+            b';' if root_seen => return Some(index),
+            b';' => root_seen = true,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// An SGF text property, escaped and skipped when empty.
+fn push_text(props: &mut String, name: &str, value: &str) {
+    let value = value.trim();
+    if value.is_empty() {
+        return;
+    }
+    props.push_str(name);
+    props.push('[');
+    for c in value.chars() {
+        if c == '\\' || c == ']' {
+            props.push('\\');
+        }
+        props.push(c);
+    }
+    props.push(']');
+}
+
+/// A komi the archive gives as a string; `None` when it is not a sane number of points.
+fn parse_komi(text: &str) -> Option<f64> {
+    let komi: f64 = text.trim().parse().ok()?;
+    (komi.is_finite() && (0.0..=100.0).contains(&komi)).then_some(komi)
+}
+
+/// Percent-encodes a query value. URLs are built by hand here, so the name search needs this to
+/// carry Chinese names.
+fn encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            byte => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }

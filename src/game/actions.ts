@@ -12,6 +12,7 @@ import {
   newGame,
   openGame,
   openLiveGame,
+  openLiveHistory as openLiveHistoryGame,
   type GameReply,
 } from '../transport/api';
 import type { AnalysisRules } from '../transport/generated/AnalysisRules';
@@ -131,6 +132,20 @@ export async function openRecent(ctx: ActionContext, index: number): Promise<voi
     },
     entry.name,
   );
+}
+
+/** Opens one archived game from a player's history, with the same guard as a live room. */
+export async function openLiveHistory(ctx: ActionContext, gid: string): Promise<void> {
+  try {
+    await beforeLeaving(ctx, 'open', async () => async (revision) => {
+      const reply = await openLiveHistoryGame(ctx.transport, gid, revision);
+      const snapshot = apply(reply);
+      if (currentGame() !== snapshot.gameRevision) return;
+      showWarnings(reply.warnings, snapshot, ctx.t);
+    });
+  } catch (error) {
+    fail(ctx.t, ctx.t('live.openFailed').trim(), error);
+  }
 }
 
 /** Opens a live room's record, with the same unsaved-changes guard as a file. */

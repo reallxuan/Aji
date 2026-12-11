@@ -15,6 +15,8 @@ import type { ImportedNetwork } from "./ImportedNetwork";
 import type { JobSnapshot } from "./JobSnapshot";
 import type { LicenceInfo } from "./LicenceInfo";
 import type { LiveGame } from "./LiveGame";
+import type { LiveHistoryGame } from "./LiveHistoryGame";
+import type { LivePlayer } from "./LivePlayer";
 import type { NetworkList } from "./NetworkList";
 import type { PositionKey } from "./PositionKey";
 import type { Preview } from "./Preview";
@@ -72,4 +74,16 @@ path: string | null, } | { "type": "engineConsoleLines", lines: Array<ConsoleLin
 /**
  * The id KataGo's replies to the query carry.
  */
-id: string, } | { "type": "liveList", games: Array<LiveGame>, } | { "type": "ok" };
+id: string, } | { "type": "liveList", games: Array<LiveGame>, 
+/**
+ * Whether the source has an older page for this list.
+ */
+more: boolean, } | { "type": "livePlayers", players: Array<LivePlayer>, } | { "type": "liveHistory", 
+/**
+ * The whole archive, not just this page.
+ */
+total: number, games: Array<LiveHistoryGame>, 
+/**
+ * Whether the archive has more games after this page.
+ */
+more: boolean, } | { "type": "ok" };

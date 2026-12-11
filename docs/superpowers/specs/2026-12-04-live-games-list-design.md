@@ -78,9 +78,13 @@ reading it from that bundle works.
 ## Shape
 
 ```
-Request::LiveList      -> Response::LiveList { games: Vec<LiveGame> }
-Request::LiveOpen{id}  -> Response::Game            (a room id or a link from the web client)
+Request::LiveList{page?} -> Response::LiveList { games: Vec<LiveGame>, more }
+Request::LiveOpen{id}    -> Response::Game          (a room id or a link from the web client)
 ```
+
+`page` is 1-based and optional (newest when missing); `more` says the source has an older page. The
+history requests that share this panel are in
+[the history design](2026-12-11-live-game-history-design.md).
 
 - `crates/aji-live/src/lib.rs`: `LiveStatus`, `RoomId` (decimal, at most ten digits), `Credentials`,
   `LiveSummary`, `LiveRecord`, `LiveError`, and `ensure_crypto_provider`.
@@ -93,7 +97,8 @@ Request::LiveOpen{id}  -> Response::Game            (a room id or a link from th
   `version` falls back to `CLIENT_VERSION` only when the bundle does not name one.
 - `src-tauri/src/settings.rs`: no live field. A `live` block left in an older `settings.json` is ignored.
 - `src-tauri/src/service.rs`: `live_list`, `live_open`, and `install_game`, which `game_open` now shares.
-- Frontend: a live panel opened from the game menu, with the list and a refresh. No form.
+- Frontend: a live panel opened from the game menu, with the list, a refresh and a page-back control;
+  the history tab is in [the history design](2026-12-11-live-game-history-design.md). No form.
 
 ## Failures, and what each says
 

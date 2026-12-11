@@ -14,6 +14,8 @@ import type { JobOptions } from './generated/JobOptions';
 import type { JobSnapshot } from './generated/JobSnapshot';
 import type { LicenceInfo } from './generated/LicenceInfo';
 import type { LiveGame } from './generated/LiveGame';
+import type { LiveHistoryGame } from './generated/LiveHistoryGame';
+import type { LivePlayer } from './generated/LivePlayer';
 import type { NetworkList } from './generated/NetworkList';
 import type { PickPurpose } from './generated/PickPurpose';
 import type { ProfileSummary } from './generated/ProfileSummary';
@@ -330,11 +332,38 @@ export async function sendConsole(transport: Transport, query: string): Promise<
 
 // --- Live professional games -----------------------------------------------------------------
 
-/** The live rooms now upcoming, live and finished. */
-export async function getLiveList(transport: Transport): Promise<LiveGame[]> {
-  const { games } = await expectType(transport, { type: 'liveList' }, 'liveList');
-  return games;
+/**
+ * One page of live rooms, newest first. A page after the first holds older broadcasts.
+ */
+export async function getLiveList(
+  transport: Transport,
+  page = 1,
+): Promise<{ games: LiveGame[]; more: boolean }> {
+  const { games, more } = await expectType(transport, { type: 'liveList', page }, 'liveList');
+  return { games, more };
 }
 
 export const openLiveGame = (transport: Transport, id: string, expectedRevision?: number) =>
   gameReply(transport, { type: 'liveOpen', id, expectedRevision });
+
+/** The players whose name starts with `name` in Yike's public player database. */
+export async function searchLivePlayers(transport: Transport, name: string): Promise<LivePlayer[]> {
+  return (await expectType(transport, { type: 'liveSearchPlayers', name }, 'livePlayers')).players;
+}
+
+/** One offset-addressed page of a player's archived games, newest first. */
+export async function getLiveHistory(
+  transport: Transport,
+  pid: string,
+  start: number,
+): Promise<{ total: number; games: LiveHistoryGame[]; more: boolean }> {
+  const { total, games, more } = await expectType(
+    transport,
+    { type: 'livePlayerGames', pid, start },
+    'liveHistory',
+  );
+  return { total, games, more };
+}
+
+export const openLiveHistory = (transport: Transport, gid: string, expectedRevision?: number) =>
+  gameReply(transport, { type: 'liveHistoryOpen', gid, expectedRevision });

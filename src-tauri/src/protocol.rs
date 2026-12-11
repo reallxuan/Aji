@@ -188,9 +188,24 @@ pub enum Request {
     GameScore {
         mode: ScoreMode,
     },
-    /// The live rooms the sources list now. A source reads its own signing key, so there is
-    /// nothing to configure (plan 2026-12-04, decision L1).
-    LiveList,
+    /// One page of the live rooms the sources list now. A source reads its own signing key, so
+    /// there is nothing to configure (plan 2026-12-04, decision L1).
+    LiveList {
+        /// 1-based; a higher page is older. Missing means the newest page.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        page: Option<u32>,
+    },
+    /// Searches Yike's public player database by name. The endpoint matches prefixes, so the
+    /// answer can hold several players.
+    LiveSearchPlayers {
+        name: String,
+    },
+    /// One offset-addressed page of a player's archived games.
+    LivePlayerGames {
+        pid: String,
+        start: u32,
+    },
     /// Replaces the game with a live room's record. `id` is a room id or a link from the source's
     /// web client.
     LiveOpen {
@@ -198,6 +213,13 @@ pub enum Request {
         #[ts(optional, type = "number")]
         expected_revision: Option<u64>,
         id: String,
+    },
+    /// Replaces the game with one archived game from a player's history.
+    LiveHistoryOpen {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        expected_revision: Option<u64>,
+        gid: String,
     },
 }
 
@@ -349,6 +371,18 @@ pub enum Response {
     },
     LiveList {
         games: Vec<LiveGame>,
+        /// Whether the source has an older page for this list.
+        more: bool,
+    },
+    LivePlayers {
+        players: Vec<LivePlayer>,
+    },
+    LiveHistory {
+        /// The whole archive, not just this page.
+        total: u32,
+        games: Vec<LiveHistoryGame>,
+        /// Whether the archive has more games after this page.
+        more: bool,
     },
     Ok,
 }
@@ -375,6 +409,35 @@ pub struct LiveGame {
     pub relayed_by: Option<String>,
     /// The room in a browser, for "open at the source".
     pub link: String,
+}
+
+/// One player the name search matched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LivePlayer {
+    pub name: String,
+    /// The player's id in the source's database, as [`Request::LivePlayerGames`] takes it.
+    pub pid: String,
+}
+
+/// One game in a player's archived history, as the source lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LiveHistoryGame {
+    /// The game's id at its source, as [`Request::LiveHistoryOpen`] takes it.
+    pub id: String,
+    pub event: String,
+    /// The source's own date, `YYYY-MM-DD`.
+    pub date: String,
+    pub black: String,
+    pub white: String,
+    /// The source's own rank, e.g. `九段`; empty when it names none.
+    pub black_rank: String,
+    pub white_rank: String,
+    pub komi: Option<f64>,
+    pub result: Option<String>,
 }
 
 /// One selected-line node in the trend graph (design 5.3). Several nodes can share a move number:
@@ -692,8 +755,10 @@ pub enum ErrorCode {
     LiveKeyRejected,
     /// A live source did not answer, or answered something Aji does not read.
     LiveUnavailable,
-    /// The room holds no game record yet, or its id is not one (an upcoming room, a football one).
+    /// The game holds no record yet, or its id is not one (an upcoming room, a football one).
     LiveNoGame,
+    /// The source's player database does not know the id the query names.
+    LiveNoPlayer,
 }
 
 #[cfg(test)]

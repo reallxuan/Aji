@@ -19,12 +19,13 @@ use base64::Engine as _;
 use tokio::sync::{Mutex, mpsc, watch};
 
 use aji_live::yike::YikeSource;
-use aji_live::{LiveError, RoomId};
+use aji_live::{GameId, LiveError, PlayerId, RoomId};
 
 use crate::game::{GameSession, OpenError, Refusal};
 use crate::protocol::{
-    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, LiveGame, OsKind, PickPurpose,
-    ProtocolError, Request, Response, RunningEngine, ScoreMode, ScoreView, TrendChange,
+    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, LiveGame, LiveHistoryGame, LivePlayer,
+    OsKind, PickPurpose, ProtocolError, Request, Response, RunningEngine, ScoreMode, ScoreView,
+    TrendChange,
 };
 use crate::settings::{
     Settings, UiSettings, load_settings, record_accepted_licences, save_ui_settings,
@@ -335,11 +336,19 @@ pub async fn handle(ctx: &AppContext, request: Request) -> Result<Response, Prot
         Request::CacheClear { scope } => return cache_clear(ctx, scope).await,
         Request::CacheStats => Ok(Response::CacheStats(ctx.engine.cache_stats().await)),
         Request::GameScore { mode } => return game_score(ctx, mode).await,
-        Request::LiveList => return live_list(ctx).await,
+        Request::LiveList { page } => return live_list(ctx, page).await,
+        Request::LiveSearchPlayers { name } => return live_search_players(ctx, &name).await,
+        Request::LivePlayerGames { pid, start } => {
+            return live_player_games(ctx, &pid, start).await;
+        }
         Request::LiveOpen {
             id,
             expected_revision,
         } => return live_open(ctx, &id, expected_revision).await,
+        Request::LiveHistoryOpen {
+            gid,
+            expected_revision,
+        } => return live_history_open(ctx, &gid, expected_revision).await,
     }
     .map_err(Into::into)
 }
@@ -728,11 +737,69 @@ async fn install_game(
     Ok(reply)
 }
 
-async fn live_list(ctx: &AppContext) -> Result<Response, ProtocolError> {
-    let rooms = ctx.live.list().await.map_err(ProtocolError::from)?;
+async fn live_list(ctx: &AppContext, page: Option<u32>) -> Result<Response, ProtocolError> {
+    let listed = ctx
+        .live
+        .list(page.unwrap_or(1).max(1))
+        .await
+        .map_err(ProtocolError::from)?;
     Ok(Response::LiveList {
-        games: rooms.into_iter().map(live_game).collect(),
+        games: listed.rooms.into_iter().map(live_game).collect(),
+        more: listed.more,
     })
+}
+
+/// The players whose name starts with `name`, from Yike's public player database.
+async fn live_search_players(ctx: &AppContext, name: &str) -> Result<Response, ProtocolError> {
+    let players = ctx
+        .live
+        .search_players(name)
+        .await
+        .map_err(ProtocolError::from)?;
+    Ok(Response::LivePlayers {
+        players: players
+            .into_iter()
+            .map(|player| LivePlayer {
+                name: player.name,
+                pid: player.pid.as_str().to_owned(),
+            })
+            .collect(),
+    })
+}
+
+/// One offset-addressed page of a player's archived games.
+async fn live_player_games(
+    ctx: &AppContext,
+    pid: &str,
+    start: u32,
+) -> Result<Response, ProtocolError> {
+    let pid = PlayerId::new(pid)
+        .ok_or_else(|| error(ErrorCode::LiveNoPlayer, "the id is not a player id"))?;
+    let page = ctx
+        .live
+        .history(&pid, start)
+        .await
+        .map_err(ProtocolError::from)?;
+    let count = page.games.len() as u32;
+    Ok(Response::LiveHistory {
+        total: page.total,
+        more: start.saturating_add(count) < page.total,
+        games: page.games.into_iter().map(live_history_game).collect(),
+    })
+}
+
+fn live_history_game(game: aji_live::HistorySummary) -> LiveHistoryGame {
+    LiveHistoryGame {
+        id: game.game.as_str().to_owned(),
+        event: game.event,
+        date: game.date,
+        black: game.black,
+        white: game.white,
+        black_rank: game.black_rank,
+        white_rank: game.white_rank,
+        komi: game.komi,
+        result: game.result,
+    }
 }
 
 fn live_game(room: aji_live::LiveSummary) -> LiveGame {
@@ -767,13 +834,52 @@ async fn live_open(
             )
         })?;
     let record = ctx.live.fetch(&room).await.map_err(ProtocolError::from)?;
+    open_sgf(
+        ctx,
+        format!("yike-{room}.sgf"),
+        record.sgf,
+        expected_revision,
+    )
+    .await
+}
+
+/// Opens one archived game from a player's history. The archive's SGF leaves the players, komi,
+/// result and date to its JSON, so they go into the root first.
+async fn live_history_open(
+    ctx: &AppContext,
+    gid: &str,
+    expected_revision: Option<u64>,
+) -> Result<Response, ProtocolError> {
+    let game =
+        GameId::new(gid).ok_or_else(|| error(ErrorCode::LiveNoGame, "the id is not a game id"))?;
+    let record = ctx
+        .live
+        .history_record(&game)
+        .await
+        .map_err(ProtocolError::from)?;
+    let sgf = record.sgf_with_metadata();
+    open_sgf(
+        ctx,
+        format!("yike-history-{game}.sgf"),
+        sgf,
+        expected_revision,
+    )
+    .await
+}
+
+/// Installs an SGF as the game, with the same guard, analysis and warnings as opening a file.
+async fn open_sgf(
+    ctx: &AppContext,
+    name: String,
+    sgf: String,
+    expected_revision: Option<u64>,
+) -> Result<Response, ProtocolError> {
     let ui = ui_settings(ctx);
-    let name = format!("yike-{room}.sgf");
-    let bytes = record.sgf.clone();
+    let bytes = sgf.into_bytes();
     let defaults = ui.default_rules;
     let next = tokio::task::spawn_blocking(move || {
         let mut session =
-            GameSession::open(&name, bytes.as_bytes(), defaults).map_err(ProtocolError::from)?;
+            GameSession::open(&name, &bytes, defaults).map_err(ProtocolError::from)?;
         session.open_at_end();
         Ok::<_, ProtocolError>(session)
     })
