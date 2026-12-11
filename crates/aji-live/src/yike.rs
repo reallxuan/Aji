@@ -6,9 +6,10 @@
 //!   room is called and who relays it. It answers anonymously today, and following a game needs
 //!   nothing else.
 //! - `v2/golive/list` returns the rooms now upcoming, live and recently finished. It checks a
-//!   request signature whose key Yike's own web client carries; Aji has none of its own. The first
-//!   list request reads the key from Yike's public web client ([`Credentials`]) and keeps it for
-//!   the rest of the session, so the panel needs no configuration.
+//!   request signature whose key, and whose client `version`, Yike's own web client carries; Aji
+//!   has none of its own. The first list request reads both from Yike's public web client
+//!   ([`Credentials`]) and keeps them for the rest of the session, so the panel needs no
+//!   configuration.
 //!
 //! Both refuse a request without `Accept-Language: zh-CN`: the server answers such a request with
 //! an HTML 500. Every request here sends it.
@@ -34,9 +35,9 @@ pub const DETAIL_URL: &str = "https://api.yikeweiqi.com/golive/dtl?id=";
 /// the page and then that bundle is what lets Aji list rooms without asking for a key.
 pub const HOME_URL: &str = "https://home.yikeweiqi.com/";
 
-/// The client version the signed requests name. Yike bumps this with its own deploys; when it
-/// does, the old value stops being enough and the list fails with [`LiveError::ClientTooOld`]
-/// rather than pretending to work.
+/// The client version the signed requests name when the bundle does not. Yike bumps this with its
+/// own deploys, so the live value is read from the bundle; this fallback is for a bundle whose
+/// header the parser cannot find.
 pub const CLIENT_VERSION: &str = "96813";
 
 /// Rooms are opened in a browser with this.
@@ -87,14 +88,59 @@ pub fn bundle_url(html: &str) -> Option<String> {
     Some(format!("{HOME_URL}{}", path.trim_start_matches('/')))
 }
 
-/// The AppKey and secret Yike's own web client signs with. The bundle builds the signed headers
-/// from an object literal, `{appSecret: "...", AppKey: "..."}`, so both values are plain strings
-/// there. Aji keeps them in memory only, and the repository records neither.
+/// The AppKey, secret and client version Yike's own web client signs with. The bundle builds the
+/// signed headers from object literals, `{appSecret: "...", AppKey: "..."}` and
+/// `{..., CheckSum: p, version: 96813, ...}`, so all three are plain values there. Aji keeps them
+/// in memory only, and the repository records none of them.
 pub fn credentials_from_bundle(js: &str) -> Option<Credentials> {
     Some(Credentials {
         app_key: literal(js, &["AppKey", "appKey", "appkey"])?,
         app_secret: literal(js, &["appSecret", "AppSecret", "appsecret"])?,
+        version: version_from_bundle(js).unwrap_or_default(),
     })
+}
+
+/// The `version` the signed headers carry. Yike writes it beside `CheckSum` in the object the
+/// header builder returns, so the search starts at a `CheckSum` and only falls back to the whole
+/// bundle. A quoted value is accepted too.
+fn version_from_bundle(js: &str) -> Option<String> {
+    for (at, _) in js.match_indices("CheckSum") {
+        let end = (at + 400).min(js.len());
+        if let Some(version) = version_in(&js[at..end]) {
+            return Some(version);
+        }
+    }
+    version_in(js)
+}
+
+/// The first `version: <digits>` or `version: "<digits>"` in `text`. Four to ten digits keeps a
+/// small unrelated number from passing for a client version.
+fn version_in(text: &str) -> Option<String> {
+    let mut from = 0;
+    while let Some(at) = text[from..].find("version") {
+        let start = from + at;
+        from = start + "version".len();
+        let Some(rest) = text[from..].trim_start().strip_prefix(':') else {
+            continue;
+        };
+        let rest = rest.trim_start();
+        let value = if let Some(quote) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') {
+            let body = &rest[quote.len_utf8()..];
+            let Some(end) = body.find(quote) else {
+                continue;
+            };
+            &body[..end]
+        } else {
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            &rest[..end]
+        };
+        if (4..=10).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_digit()) {
+            return Some(value.to_owned());
+        }
+    }
+    None
 }
 
 /// The value of the first `name: "..."` whose string looks like a key. The bundle also writes
@@ -139,9 +185,13 @@ pub fn check_sum(app_secret: &str, nonce: u64, cur_time: u64) -> String {
     hex::encode(digest.as_ref())
 }
 
-/// The headers a signed request carries. `AppKey` is Yike's own, read from its web client;
-/// `usertoken` names no account, which is what keeps the call read-only.
+/// The headers a signed request carries. `AppKey` and `version` are Yike's own, read from its web
+/// client; `usertoken` names no account, which is what keeps the call read-only.
 pub fn signed_headers(key: &Credentials, nonce: u64, cur_time: u64) -> Vec<(&'static str, String)> {
+    let version = match key.version.trim() {
+        "" => CLIENT_VERSION,
+        version => version,
+    };
     vec![
         ("AppKey", key.app_key.trim().to_owned()),
         ("Nonce", nonce.to_string()),
@@ -150,7 +200,7 @@ pub fn signed_headers(key: &Credentials, nonce: u64, cur_time: u64) -> Vec<(&'st
             "CheckSum",
             check_sum(key.app_secret.trim(), nonce, cur_time),
         ),
-        ("version", CLIENT_VERSION.to_owned()),
+        ("version", version.to_owned()),
         ("usertoken", "-1".to_owned()),
         ("Platform", "H5".to_owned()),
     ]
@@ -190,8 +240,9 @@ impl YikeSource {
         }
     }
 
-    /// The official rooms, Go only. The key comes from Yike's web client: read once, kept for the
-    /// session. If Yike rejects it (a redeploy can change it), the read is repeated once.
+    /// The official rooms, Go only. The key and client version come from Yike's web client: read
+    /// once, kept for the session. If a Yike deploy rotates the key or asks for a newer version
+    /// (the list answers `1403` or `1405`), both are read again once.
     pub async fn list(&self) -> Result<Vec<LiveSummary>, LiveError> {
         let mut reread = true;
         loop {
@@ -201,7 +252,7 @@ impl YikeSource {
                 .await
                 .and_then(|body| parse_list(&body))
             {
-                Err(LiveError::KeyRejected) if reread => {
+                Err(LiveError::KeyRejected | LiveError::ClientTooOld) if reread => {
                     self.forget_credentials();
                     reread = false;
                 }
@@ -227,7 +278,7 @@ impl YikeSource {
         Ok(key)
     }
 
-    /// Reads the home page for the bundle it names, then the bundle for its two constants.
+    /// Reads the home page for the bundle it names, then the bundle for its signing values.
     async fn read_credentials(&self) -> Result<Credentials, LiveError> {
         let html = self.get(HOME_URL, None).await?;
         let url = bundle_url(&String::from_utf8_lossy(&html))

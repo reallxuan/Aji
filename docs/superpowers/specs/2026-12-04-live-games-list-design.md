@@ -1,8 +1,9 @@
 # Live games: the list of Yike rooms: design
 
-- Date: 2026-12-04, revised 2026-12-05
-- Status: Built on `feat/live-games`. The owner revised decision 1 on 2026-12-05: the key is read from
-  Yike's web client automatically, so there is no configuration step. What is in the build is at the end.
+- Date: 2026-12-04, revised 2026-12-05 and 2026-12-11
+- Status: Built and merged. The owner revised decision 1 on 2026-12-05: the key is read from Yike's web
+  client automatically, so there is no configuration step. On 2026-12-11 the client `version` joined the
+  same read, so a Yike deploy no longer needs a manual refresh. What is in the build is at the end.
 - Placement: first slice of M2 in [the live games plan](../plans/2026-12-04-live-games.md). M1 (following a
   game move by move) is not part of it.
 - Inputs: the plan, [the spike note](../../../research_notes/围棋直播棋谱来源调研/yike_live_list_spike.md).
@@ -67,8 +68,8 @@ reading it from that bundle works.
 
 | # | Decision | Choice |
 |---|---|---|
-| 1 | Where the key comes from | Read from Yike's public web client: the home page names its desktop bundle, the bundle carries `AppKey` and `appSecret`, the source parses both **[Decided 2026-12-05]** |
-| 2 | Where the key lives | In `YikeSource`'s memory for the session, so a list, a refresh and an open all reuse it; a rejected key is reread once and then reported. Nothing is written to `settings.json`, and no request carries it back to the interface **[Proposed]** |
+| 1 | Where the key comes from | Read from Yike's public web client: the home page names its desktop bundle, the bundle carries `AppKey`, `appSecret` and the client `version`, and the source parses all three **[Decided 2026-12-05, revised 2026-12-11]** |
+| 2 | Where the key lives | In `YikeSource`'s memory for the session, so a list, a refresh and an open all reuse it; a rejected key (`1403`) or an out-of-date client (`1405`) is reread once and then reported. Nothing is written to `settings.json`, and no request carries it back to the interface **[Proposed]** |
 | 3 | The crate | `crates/aji-live`, depending on `aji-core` for nothing yet and on no other workspace crate **[Proposed]** |
 | 4 | The football filter | Drop rooms whose event name contains 球, in the crate, with a test over a recorded list **[Proposed]** |
 | 5 | Opening a room | `liveOpen` fetches the record and installs it through the same path as `gameOpen` (one shared `install_game`), so warnings, the tree, the trend and the engine's position behave as they do for a file **[Proposed]** |
@@ -84,11 +85,12 @@ Request::LiveOpen{id}  -> Response::Game            (a room id or a link from th
 - `crates/aji-live/src/lib.rs`: `LiveStatus`, `RoomId` (decimal, at most ten digits), `Credentials`,
   `LiveSummary`, `LiveRecord`, `LiveError`, and `ensure_crypto_provider`.
 - `crates/aji-live/src/yike.rs`: `YikeSource` (`list`, `fetch`), `bundle_url`, `credentials_from_bundle`,
-  `parse_link`, `check_sum`, `signed_headers`, `parse_list`, `parse_detail`. `list` reads the key on its first
-  call: the home page's desktop bundle, `src=/static/js/desktop.<hash>.js?<stamp>`, then its `AppKey` and
-  `appSecret` literals. The signature is `SHA1(appSecret + nonce + curTime)`, lower-case hex, sent with
-  `AppKey`, `Nonce`, `CurTime`, `version` (96813 today) and `usertoken: -1` (no account). The key is kept in a
-  `Mutex` shared by clones of the source.
+  `parse_link`, `check_sum`, `signed_headers`, `parse_list`, `parse_detail`. `list` reads the signing values on
+  its first call: the home page's desktop bundle, `src=/static/js/desktop.<hash>.js?<stamp>`, then its
+  `AppKey`, `appSecret` and `version` literals. The signature is `SHA1(appSecret + nonce + curTime)`,
+  lower-case hex, sent with `AppKey`, `Nonce`, `CurTime`, `version` (read from the bundle, 96813 at the time of
+  writing) and `usertoken: -1` (no account). The values are kept in a `Mutex` shared by clones of the source;
+  `version` falls back to `CLIENT_VERSION` only when the bundle does not name one.
 - `src-tauri/src/settings.rs`: no live field. A `live` block left in an older `settings.json` is ignored.
 - `src-tauri/src/service.rs`: `live_list`, `live_open`, and `install_game`, which `game_open` now shares.
 - Frontend: a live panel opened from the game menu, with the list and a refresh. No form.
@@ -98,17 +100,22 @@ Request::LiveOpen{id}  -> Response::Game            (a room id or a link from th
 | Cause | Code | The interface |
 |---|---|---|
 | Yike's `1403` after a fresh read | `liveKeyRejected` | "Yike rejected the key from its web client", and a retry |
-| `1405`, another status, no answer, HTML, a bundle with no key | `liveUnavailable` | "The source did not answer" and a retry |
+| `1405` after a fresh read, another status, no answer, HTML, a bundle with no key | `liveUnavailable` | "The source did not answer" and a retry |
 | A room with no record, or an id that is not one | `liveNoGame` | One message, the game stays as it was |
 
 ## Known limitation
 
-The key is a constant in Yike's public bundle, so the read breaks when Yike redeploys with a different bundle
-name, a different constant name or a different signing scheme. The bundle URL carries a cache stamp that changes
-on every build, so the URL itself is read fresh each run rather than remembered. When the read fails, the panel
-says the source did not answer; when Yike rejects the literal the source did find, the panel says so. `version`,
-the other value the signed request carries, still comes from `CLIENT_VERSION` rather than from the bundle; a
-`1405` is reported as a source that did not answer rather than retried with a newer version.
+The signing values are constants in Yike's public bundle, so the read breaks when Yike redeploys with a
+different bundle name, a different constant name or a different signing scheme. The bundle URL carries a cache
+stamp that changes on every build, so the URL itself is read fresh each run rather than remembered. When the
+read fails, the panel says the source did not answer; when Yike rejects the values the source did find, the
+panel says so.
+
+A Yike deploy usually changes the bundle's hash and may rotate the key or the client `version`. The source reads
+all three together, and on `1403` or `1405` it forgets them and reads again once before reporting the failure.
+So a rotation is followed without a code change, at the next list or refresh. The remaining manual case is a
+bundle whose `version` the parser cannot find: `CLIENT_VERSION` is then used, and a `1405` that follows is
+reported rather than repaired.
 
 The key exists only in the process's memory. It is not written to `settings.json`, sent to the interface or
 logged.
@@ -117,7 +124,6 @@ logged.
 
 - M1's following loop: the plan's L7 schedule, the append and correction operations, the live line, the marker.
   Until it exists, a room is fetched once when opened, and Refresh in the panel opens it again.
-- Reading `version` from the bundle alongside the key, which would keep a Yike deploy from failing with `1405`.
 - The source's name and the room's link written into the saved record (plan 5.2), and pasting a link anywhere on
   the board: both arrive with M1, with the live line that shows where the game came from.
 - Tests that touch Yike's live pages: the crate's tests run on recorded answers and synthetic bundles.
@@ -134,3 +140,10 @@ logged.
 The owner replaced the entered key with the automatic read described above. Removed: the `live.yike` settings
 field, `save_live_key`, `liveSetKey`/`liveClearKey`, `Response::LiveKey`, `liveKeyMissing` and the panel's form.
 Added: `bundle_url`, `credentials_from_bundle`, the source's in-memory key and its one reread on `1403`.
+
+## Revision, 2026-12-11
+
+The owner asked that a rotated key not need even the manual re-read. The bundle's `version` is now read with the
+key (`version_from_bundle`), `signed_headers` sends it, and `list` rereads the bundle on `1405` as well as
+`1403`, so both halves of a Yike deploy are followed automatically. `CLIENT_VERSION` remains only as the
+fallback for a bundle whose version the parser cannot find.

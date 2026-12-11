@@ -13,13 +13,14 @@
 //!
 //! [Yike](https://home.yikeweiqi.com/) relays domestic and international tournaments with an
 //! operator in each room. Following a room needs no credentials. Listing the rooms does: the
-//! endpoint is signed, and the key the signing needs is the one Yike's own web client carries.
-//! Aji reads that key from the client's public bundle the first time it lists rooms, keeps it for
-//! the session ([`Credentials`]) and asks the user for nothing; see decision L1 in the plan and
+//! endpoint is signed, and the key and client `version` the signing needs are the ones Yike's own
+//! web client carries. Aji reads both from the client's public bundle the first time it lists
+//! rooms, keeps them for the session ([`Credentials`]) and asks the user for nothing; see
+//! decision L1 in the plan and
 //! `docs/superpowers/specs/2026-12-04-live-games-list-design.md` for the shape of this code.
 //!
-//! A rejected key is reported as such rather than retried forever: the source rereads the bundle
-//! once, then gives up.
+//! A rejected key or an out-of-date client is reported rather than retried forever: the source
+//! rereads the bundle once, then gives up.
 
 use std::fmt;
 
@@ -85,14 +86,18 @@ impl fmt::Display for RoomId {
     }
 }
 
-/// The key a signed endpoint needs, as Yike's web client carries it. Aji reads it from that
-/// client's public bundle and keeps it in memory for the session; it is never written to the
-/// settings, and the interface never sees it.
+/// The identity a signed endpoint needs, as Yike's web client carries it: the two signing
+/// strings and the client `version` header that belongs with them. Aji reads all three from that
+/// client's public bundle and keeps them in memory for the session; they are never written to the
+/// settings, and the interface never sees them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Credentials {
     pub app_key: String,
     pub app_secret: String,
+    /// The bundle's `version` header. Empty means the source's own fallback.
+    #[serde(default)]
+    pub version: String,
 }
 
 impl Credentials {

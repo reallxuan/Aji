@@ -194,15 +194,27 @@ fn the_home_page_names_the_desktop_bundle() {
 }
 
 #[test]
-fn the_bundle_carries_the_signing_key() {
-    // The shape of the bundle's signing helper, with made-up values.
-    let js = r#"((u={appSecret:"test-secret",AppKey:"test-key"}).appSecret+s)"#;
+fn the_bundle_carries_the_signing_values() {
+    // The shape of the bundle's signing helpers, with made-up values.
+    let js = r#"((u={appSecret:"test-secret",AppKey:"test-key"}).appSecret+s);return{AppKey:u.AppKey,CheckSum:p,version:96813,usertoken:e}"#;
     assert_eq!(
         credentials_from_bundle(js),
         Some(Credentials {
             app_key: "test-key".to_owned(),
             app_secret: "test-secret".to_owned(),
+            version: "96813".to_owned(),
         })
+    );
+    // A quoted version is read too, and a bundle without one leaves it empty for the fallback.
+    let quoted = r#"{AppKey:"test-key",appSecret:"test-secret",CheckSum:p,version:"123456"}"#;
+    assert_eq!(
+        credentials_from_bundle(quoted).map(|key| key.version),
+        Some("123456".to_owned())
+    );
+    let unversioned = r#"((u={appSecret:"test-secret",AppKey:"test-key"}))"#;
+    assert_eq!(
+        credentials_from_bundle(unversioned).map(|key| key.version),
+        Some(String::new())
     );
     // Copying the values into the headers is not a literal, and a sentence is not a key.
     assert_eq!(credentials_from_bundle("return{AppKey:u.AppKey}"), None);
@@ -218,6 +230,7 @@ fn the_signed_headers_carry_the_sources_key_and_no_account() {
     let key = Credentials {
         app_key: " an-app-key ".to_owned(),
         app_secret: "a-secret".to_owned(),
+        version: String::new(),
     };
     let headers: Vec<(&str, String)> = signed_headers(&key, 123, 1_700_000_000_000);
     let get = |name: &str| {
@@ -235,5 +248,17 @@ fn the_signed_headers_carry_the_sources_key_and_no_account() {
     );
     assert_eq!(get("usertoken").as_deref(), Some("-1"), "no account");
     assert_eq!(get("Platform").as_deref(), Some("H5"));
+    assert_eq!(get("version").as_deref(), Some("96813"), "the fallback");
+    let versioned = Credentials {
+        version: " 123456 ".to_owned(),
+        ..key
+    };
+    let version_of = |key: &Credentials| {
+        signed_headers(key, 1, 2)
+            .into_iter()
+            .find(|(name, _)| *name == "version")
+            .map(|(_, value)| value)
+    };
+    assert_eq!(version_of(&versioned).as_deref(), Some("123456"), "trimmed");
     assert!(Credentials::default().is_set().eq(&false));
 }
