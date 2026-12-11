@@ -61,7 +61,8 @@
     "engineConsoleRefused": "The console did not send that query.",
     "liveKeyRejected": "Yike rejected the key from its web client. Its client may have changed; try again later.",
     "liveUnavailable": "Yike did not answer. Try again later.",
-    "liveNoGame": "That room has no game record."
+    "liveNoGame": "That game has no record.",
+    "liveNoPlayer": "That player is not in Yike's database."
   },
   "engine": {
     "state": {
@@ -941,6 +942,17 @@
     "title": "Live Games",
     "loading": "Loading…",
     "refresh": "Refresh",
+    "tabLive": "Live",
+    "tabHistory": "Game archive",
+    "loadOlder": "Load older",
+    "historySearch": "Player name",
+    "search": "Search",
+    "noPlayer": "No player found.",
+    "changePlayer": "Another player",
+    "totalGames_one": "{{count}} game",
+    "totalGames_other": "{{count}} games",
+    "historyEmpty": "No public games for this player.",
+    "loadMoreGames": "Load more games",
     "empty": "No live games right now.",
     "openFailed": "Could not open the live game",
     "versus": "{{black}} vs {{white}}",

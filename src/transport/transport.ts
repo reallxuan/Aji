@@ -62,6 +62,7 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   liveKeyRejected: true,
   liveUnavailable: true,
   liveNoGame: true,
+  liveNoPlayer: true,
 };
 
 function isKnownCode(value: unknown): value is ErrorCode {

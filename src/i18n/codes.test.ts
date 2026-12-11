@@ -39,6 +39,7 @@ const ERROR_CODES: Record<ErrorCode, true> = {
   liveKeyRejected: true,
   liveUnavailable: true,
   liveNoGame: true,
+  liveNoPlayer: true,
 };
 
 const FAILURE_CODES: Record<FailureCode, true> = {

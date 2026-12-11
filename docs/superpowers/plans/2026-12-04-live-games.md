@@ -1,7 +1,7 @@
 # Live Games Plan: Following Professional Tournaments
 
 - Date: 2026-12-04
-- Status: L1 decided on 2026-12-04 as **B2**, then revised on 2026-12-05: the list is signed with the key Aji reads from Yike's own web client, so the user enters nothing and the repository still records no key. The list slice is built: see [the list design](../specs/2026-12-04-live-games-list-design.md). The owner's talk with Yike may still bring C, which would replace the read key with one Yike grants.
+- Status: L1 decided on 2026-12-04 as **B2**, then revised on 2026-12-05: the list is signed with the key Aji reads from Yike's own web client, so the user enters nothing and the repository still records no key. The list slice is built: see [the list design](../specs/2026-12-04-live-games-list-design.md). On 2026-12-11 the owner added a history slice, built on `feat/live-history`: older pages of the live list and Yike's public player archive. See [the history design](../specs/2026-12-11-live-game-history-design.md). The owner's talk with Yike may still bring C, which would replace the read key with one Yike grants.
 - Specs: [project charter](../specs/2026-11-19-aji-project-charter-design.md) (source of truth), [interface design](../specs/2026-11-19-aji-ui-design.md)
 - Inputs: the live-source research of 2026-12-04 (summarised in section 3), [Phase 2 plan](2026-11-21-phase-2-roadmap.md)
 - Markers follow the charter: **[Decided]**, **[Proposed]**, **[To verify]**.
@@ -33,7 +33,7 @@ The research read public pages and made a few anonymous, unsigned, read-only req
 
 | Source | Live pro games | How a client reads them | Terms | Use in this plan |
 |---|---|---|---|---|
-| **Yike (弈客)** | Yes. On 2026-12-04 its hall carried the Korean Baduk League, the Wu Qingyuan Cup, the Bay Area Cup and the Japanese Oza match, mostly entered by Yike's live operators | **One room:** `GET https://api.yikeweiqi.com/golive/dtl?id=<id>` answers without login or signing. It returns the full SGF, `HandsCount`, `Status` (1 upcoming, 2 live, 3 finished), `GameResult` and a commentary array. An in-progress room went from 1 to 14 moves in 71 s. **The list:** `v2/golive/list` needs headers signed with an AppKey and AppSecret built into Yike's web pages; unsigned it answers `1403 invalid access token` | No terms found | M1 follows a room. M2's list depends on L1 |
+| **Yike (弈客)** | Yes. On 2026-12-04 its hall carried the Korean Baduk League, the Wu Qingyuan Cup, the Bay Area Cup and the Japanese Oza match, mostly entered by Yike's live operators | **One room:** `GET https://api.yikeweiqi.com/golive/dtl?id=<id>` answers without login or signing. It returns the full SGF, `HandsCount`, `Status` (1 upcoming, 2 live, 3 finished), `GameResult` and a commentary array. An in-progress room went from 1 to 14 moves in 71 s. **The list:** `v2/golive/list` needs headers signed with an AppKey and AppSecret built into Yike's web pages; unsigned it answers `1403 invalid access token`. **History:** the signed list pages back with `p` (2025-12-11 was still reachable on 2026-12-11), and the player archive (`player_name_search` → `game_search_player` → `game_sgf`) is anonymous and reaches 2008 | No terms found | M1 follows a room; M2's list depends on L1; M3 adds history |
 | Fox and Tencent (野狐, 腾讯围棋) | Yes, with Jueyi analysis | Live rooms use a binary protobuf protocol over WebSocket | The user agreement (7.2(4), 7.2(6)) bans unauthorised third-party tools and making or distributing them | Not used |
 | Eweiqi and Tygem (弈城) | Relays in their own clients | `client.eweiqi.com/gibo/gibo_load_list.php?type=1` lists 100 recent relayed pro games anonymously, as GIB. Whether games in progress appear is untested | Tygem's terms forbid copying service information for other uses and modifying the client | Possible later import of finished games |
 | Korea Baduk Association, Cyberoro | Relays in Cyberoro's client, paid | Finished games as static SGF on `open.cyberoro.com`, hours after the game, EUC-KR with `TE`, `RD`, `KO` properties | Not found | Possible later import of finished games |
@@ -116,9 +116,10 @@ New requests and events, through the existing `Request`, `Response` and `AppEven
 | M1 | Follow a game from a link | A pasted Yike link opens a pro game that follows the source move by move, with analysis, corrections and an end | Nothing; can start now |
 | S1 | Spike for the list route L1 chose | The chosen route works on macOS and Windows. Its result is a short note, not shipped code | L1 |
 | M2 | The list of live games | The day's pro games are listed in Aji and open in one click | M1, S1 |
+| M3 | History: older broadcasts and the player archive | The list pages back through older broadcasts, and a player's archive can be searched and opened | M2 |
 
 ```
-M1 ──► (L1 settled) ──► S1 ──► M2
+M1 ──► (L1 settled) ──► S1 ──► M2 ──► M3
 ```
 
 ### M1. Follow a game from a link
@@ -151,9 +152,15 @@ M1 ──► (L1 settled) ──► S1 ──► M2
 
 **Before building, to the owner:** the design and mockup of the list (or the hall window), and its small-screen form.
 
-**Build:** the list (5.4) for the route L1 chose, the Go-only and professional filters (L6), and opening a game from the list through M1's follow. **Built so far (B2):** the list, its Go-only filter, and opening a room as a snapshot; the professional filter (L6) has no field to use and stays a heuristic; opening from the list does not yet follow the game (M1).
+**Build:** the list (5.4) for the route L1 chose, the Go-only and professional filters (L6), and opening a game from the list through M1's follow. **Built so far (B2):** the list, its Go-only filter, paging back through older broadcasts, and opening a room as a snapshot; the professional filter (L6) has no field to use and stays a heuristic; opening from the list does not yet follow the game (M1).
 
 **Exit (Mac, then Windows):** on a tournament day, the list shows the day's pro games, and opening one follows it as in M1.
+
+### M3. History
+
+**Build:** the page-back control on the live list, and the player-archive tab: name search, the player's games with paging, and opening one game with its metadata in the SGF root. The shape is in [the history design](../specs/2026-12-11-live-game-history-design.md). **Built on `feat/live-history`.**
+
+**Exit (Mac, then Windows):** the owner pages back to a broadcast from an earlier day and opens it; and searches a professional player's name, opens a game from 2008, and sees its players, komi and result on the board.
 
 ## 7. Review focus
 
@@ -182,3 +189,4 @@ Once the owner approves this plan:
 - Importing finished Korean games from `open.cyberoro.com` and Eweiqi. Useful, but not live; it belongs with Phase 6's kifu download and needs EUC-KR and the `TE`, `RD`, `KO` properties in the SGF reader.
 - Showing Yike's commentary or its real-time AI win rates (L2).
 - Walking room ids to discover games.
+- Eweiqi and Cyberoro archives: the Yike history slice covers older broadcasts and Yike's player archive only.

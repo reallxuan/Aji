@@ -61,7 +61,8 @@
     "engineConsoleRefused": "控制台没有发送这条查询。",
     "liveKeyRejected": "弈客拒绝了其网页客户端里的密钥，可能客户端已经更新，请稍后再试。",
     "liveUnavailable": "弈客没有回应，请稍后再试。",
-    "liveNoGame": "这个房间没有棋谱记录。"
+    "liveNoGame": "没有找到这盘棋的棋谱。",
+    "liveNoPlayer": "弈客的棋手库里没有这个棋手。"
   },
   "engine": {
     "state": {
@@ -941,6 +942,17 @@
     "title": "实时职业棋局",
     "loading": "正在加载…",
     "refresh": "刷新",
+    "tabLive": "直播",
+    "tabHistory": "历史棋谱",
+    "loadOlder": "加载更早",
+    "historySearch": "棋手姓名",
+    "search": "搜索",
+    "noPlayer": "没有找到这个棋手。",
+    "changePlayer": "换棋手",
+    "totalGames_one": "{{count}} 盘",
+    "totalGames_other": "{{count}} 盘",
+    "historyEmpty": "这个棋手还没有公开棋谱。",
+    "loadMoreGames": "加载更多对局",
     "empty": "现在没有直播棋局。",
     "openFailed": "无法打开直播棋局",
     "versus": "{{black}} 对 {{white}}",
