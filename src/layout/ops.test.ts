@@ -184,3 +184,17 @@ describe('selectTab', () => {
     });
   });
 });
+
+describe('live panel', () => {
+  it('records live as the wide record tab', () => {
+    expect(selectTab(presetLayout('default'), { kind: 'live' }).wideTabs?.record).toBe('live');
+  });
+
+  it('hides and shows live again', () => {
+    const live = { kind: 'live' as const };
+    const l = presetLayout('default');
+    const out = showPanel(hidePanel(l, live), live);
+    expect(out.hidden).toEqual([]);
+    expect(shape(out.root)).toEqual(shape(l.root));
+  });
+});

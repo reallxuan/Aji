@@ -128,6 +128,44 @@ function readHidden(raw: unknown, shown: Set<string>): Hidden[] {
 }
 
 /**
+ * Adds the live panel to a stored default layout from before it existed: after the record tabs,
+ * else in the first tab group, else as a panel in the header's column. Returns a copy.
+ */
+function withLive(root: SplitNode): SplitNode {
+  const live: PanelRef = { kind: 'live' };
+  const out = structuredClone(root);
+  const groups: Array<Extract<Node, { type: 'tabs' }>> = [];
+  const collect = (n: Node) => {
+    if (n.type === 'tabs') groups.push(n);
+    else if (n.type === 'split') n.children.forEach(collect);
+  };
+  collect(out);
+  const group =
+    groups.find((g) => g.panels.some((p) => p.kind === 'tree' || p.kind === 'comments')) ??
+    groups[0];
+  if (group) {
+    group.panels.push(live);
+    return out;
+  }
+  const column = out.children.findIndex((c) => panelsOf(c).some((p) => p.kind === 'header'));
+  const holder = out.children[column];
+  const node: Node = { type: 'panel', panel: live };
+  if (holder.type === 'split' && holder.dir === 'column') {
+    const mean = holder.weights.reduce((a, b) => a + b, 0) / holder.weights.length;
+    holder.children.push(node);
+    holder.weights = normalise([...holder.weights, mean]);
+  } else {
+    out.children[column] = {
+      type: 'split',
+      dir: 'column',
+      children: [holder, node],
+      weights: [0.5, 0.5],
+    };
+  }
+  return out;
+}
+
+/**
  * Reads a stored layout (design 5.1). Unknown panels and second copies are dropped, empty groups
  * removed, single children lifted, weights normalised. Anything that leaves no board in the root
  * row, no header, or another version, reads as the default preset. Never throws.
@@ -143,16 +181,22 @@ export function validateLayout(raw: unknown): Layout {
       typeof raw.preset === 'string' && (PRESET_IDS as readonly string[]).includes(raw.preset)
         ? (raw.preset as PresetId)
         : 'custom';
+    const hidden = readHidden(raw.hidden, seen);
+    const needsLive =
+      preset === 'default' && !seen.has('live') && !hidden.some((h) => h.panel.kind === 'live');
     return {
       version: 1,
       preset,
-      root,
-      hidden: readHidden(raw.hidden, seen),
+      root: needsLive ? withLive(root) : root,
+      hidden,
       ...(preset === 'default' && isRecord(raw.wideTabs)
         ? {
             wideTabs: {
               analysis: raw.wideTabs.analysis === 'swings' ? 'swings' : 'candidates',
-              record: raw.wideTabs.record === 'comments' ? 'comments' : 'tree',
+              record:
+                raw.wideTabs.record === 'comments' || raw.wideTabs.record === 'live'
+                  ? raw.wideTabs.record
+                  : 'tree',
             },
           }
         : {}),

@@ -780,7 +780,8 @@
       "subboard": "副盘",
       "tree": "分支",
       "comments": "评论",
-      "console": "引擎控制台"
+      "console": "引擎控制台",
+      "live": "直播"
     },
     "noCandidate": "无候选",
     "move": "移动{{panel}}",

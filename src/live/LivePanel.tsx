@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { openLive, openLiveHistory } from '../game/actions';
@@ -392,4 +392,9 @@ export function LivePanelContent({ onDone }: { onDone(): void }) {
       )}
     </div>
   );
+}
+
+/** The layout panel. Until it has its own chrome it shows the popover's content and ignores `onDone`. */
+export function LivePanel(): ReactNode {
+  return <LivePanelContent onDone={() => undefined} />;
 }

@@ -5,6 +5,7 @@ import { TrendGraph } from '../panel/TrendGraph';
 import { TreePanel } from '../tree/TreePanel';
 import { CommentPanel } from '../comments/CommentPanel';
 import { ConsolePanel } from '../engine/ConsolePanel';
+import { LivePanel } from '../live/LivePanel';
 import { MIN_SIZES, type PanelSizeSpec } from './constants';
 import type { PanelKind, PanelRef } from './model';
 import { SubBoard } from '../panel/SubBoard';
@@ -82,6 +83,13 @@ const SPECS: Record<PanelKind, PanelSpec> = {
     hideable: true,
     minSize: MIN_SIZES.console,
     Component: () => <ConsolePanel />,
+  },
+  live: {
+    kind: 'live',
+    labelKey: 'layout.panels.live',
+    hideable: true,
+    minSize: MIN_SIZES.live,
+    Component: () => <LivePanel />,
   },
 };
 

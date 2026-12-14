@@ -262,7 +262,7 @@ export function selectTab(layout: Layout, ref: PanelRef): Layout {
     const wideTabs = layout.wideTabs ?? { analysis: 'candidates', record: 'tree' };
     if (ref.kind === 'swings' || ref.kind === 'candidates')
       next.wideTabs = { ...wideTabs, analysis: ref.kind };
-    if (ref.kind === 'tree' || ref.kind === 'comments')
+    if (ref.kind === 'tree' || ref.kind === 'comments' || ref.kind === 'live')
       next.wideTabs = { ...wideTabs, record: ref.kind };
   }
   return next;

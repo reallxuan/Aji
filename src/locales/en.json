@@ -780,7 +780,8 @@
       "subboard": "Sub-board",
       "tree": "Variations",
       "comments": "Comments",
-      "console": "Engine console"
+      "console": "Engine console",
+      "live": "Live"
     },
     "noCandidate": "No candidate",
     "move": "Move {{panel}}",
