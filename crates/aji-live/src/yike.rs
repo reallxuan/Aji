@@ -423,6 +423,16 @@ mod lenient {
         })
     }
 
+    /// Text the source may send as a string, a number, or `null` (a room without a result yet).
+    /// `null` and anything else read as empty, so one odd row does not fail a whole page.
+    pub fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+        Ok(match Value::deserialize(d)? {
+            Value::String(s) => s,
+            Value::Number(n) => n.to_string(),
+            _ => String::new(),
+        })
+    }
+
     pub fn total<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
         Ok(match Value::deserialize(d)? {
             Value::Number(n) => n.as_u64(),
@@ -436,21 +446,21 @@ mod lenient {
 #[serde(rename_all = "PascalCase")]
 struct ListRow {
     id: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     game_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     black_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     white_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     game_date: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     broadcast_time: String,
     #[serde(default, deserialize_with = "lenient::number")]
     hands_count: u32,
     #[serde(default, deserialize_with = "lenient::number")]
     status: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     game_result: String,
     #[serde(default)]
     live_member: Option<String>,
@@ -471,19 +481,19 @@ struct DetailResult {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "PascalCase")]
 struct DetailLive {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     content: String,
     #[serde(default, deserialize_with = "lenient::number")]
     hands_count: u32,
     #[serde(default, deserialize_with = "lenient::number")]
     status: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     game_result: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     game_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     black_player: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     white_player: String,
 }
 
@@ -555,9 +565,9 @@ struct PlayerAnswer {
 
 #[derive(Deserialize)]
 struct PlayerRow {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     pid: String,
 }
 
@@ -594,23 +604,23 @@ struct HistoryAnswer {
 
 #[derive(Deserialize)]
 struct HistoryRow {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     event: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     date: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     black: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     white: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     black_rank: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     white_rank: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     komi: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     result: String,
 }
 
@@ -644,19 +654,19 @@ struct RecordAnswer {
     /// Present (and non-zero) when the archive has no such game.
     #[serde(default)]
     code: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     sgf: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     komi: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     black: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     white: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     result: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     date: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     event: String,
 }
 
