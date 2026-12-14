@@ -353,7 +353,7 @@ it('searches a player, lists their games and opens one, highlighted afterwards',
   expect(game).not.toHaveAttribute('aria-current');
 });
 
-it('opens a player directly when the search has one match, and loads more games', async () => {
+it('opens a player directly when the search has one match, and loads the rest by itself', async () => {
   const { requests } = mount(historyAnswer([player()]));
   await toHistory();
   fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke Jie' } });
@@ -361,10 +361,8 @@ it('opens a player directly when the search has one match, and loads more games'
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   });
   expect(await screen.findByText('Historical Cup')).toBeInTheDocument();
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Load more games' }));
-  });
   expect(requests).toContainEqual({ type: 'livePlayerGames', pid: '1195', start: 1 });
+  expect(screen.queryByRole('button', { name: 'Load more games' })).not.toBeInTheDocument();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Another player' }));
   });

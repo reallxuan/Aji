@@ -7,8 +7,8 @@ import { useActionContext } from '../game/useActionContext';
 import type { LiveGame } from '../transport/generated/LiveGame';
 import {
   choosePlayer,
+  leavePlayer,
   liveRows,
-  loadMoreHistory,
   loadOlderLive,
   refreshLive,
   searchPlayers,
@@ -65,14 +65,6 @@ export function LivePanel(): ReactNode {
     event.preventDefault();
     void searchPlayers(ctx.transport, live.name);
   };
-  const backToPlayers = () =>
-    useLiveStore.setState({
-      player: null,
-      history: [],
-      historyTotal: 0,
-      historyMore: false,
-      historyError: null,
-    });
 
   const rows = liveRows(live);
   const isCurrent = (opened: { id: string; gameRevision: number } | null, id: string) =>
@@ -218,7 +210,7 @@ export function LivePanel(): ReactNode {
             <span className="text-[0.75rem] text-text-muted">
               {t('live.totalGames', { count: live.historyTotal })}
             </span>
-            <Button type="button" variant="ghost" size="sm" onClick={backToPlayers}>
+            <Button type="button" variant="ghost" size="sm" onClick={leavePlayer}>
               {t('live.changePlayer')}
             </Button>
           </div>
@@ -262,18 +254,6 @@ export function LivePanel(): ReactNode {
                 );
               })}
             </ul>
-          )}
-          {!live.historyBusy && live.history.length > 0 && live.historyMore && (
-            <div className="mt-2 flex justify-center">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void loadMoreHistory(ctx.transport)}
-              >
-                {t('live.loadMoreGames')}
-              </Button>
-            </div>
           )}
         </div>
       )}

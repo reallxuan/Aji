@@ -4,6 +4,7 @@ import type { LiveGame } from '../transport/generated/LiveGame';
 import type { LiveHistoryGame } from '../transport/generated/LiveHistoryGame';
 import type { LivePlayer } from '../transport/generated/LivePlayer';
 import { toTransportError, type Transport } from '../transport/transport';
+import { OPEN_FILTER, type ArchiveFilter } from './archiveFilter';
 
 export type LiveSide = 'live' | 'history';
 export type Opened = { id: string; gameRevision: number };
@@ -32,11 +33,15 @@ export interface LiveState {
   player: LivePlayer | null;
   searched: boolean;
   searching: boolean;
+  /** The shown player's games so far, in the source's order. */
   history: LiveHistoryGame[];
   historyTotal: number;
-  historyMore: boolean;
+  /** The shown player's whole list has been fetched. */
+  historyComplete: boolean;
+  /** The archive loop runs for the shown player. */
   historyBusy: boolean;
   historyError: string | null;
+  archiveFilter: ArchiveFilter;
   openedLive: Opened | null;
   openedHistory: Opened | null;
 }
@@ -60,9 +65,10 @@ const initialState = (): LiveState => ({
   searching: false,
   history: [],
   historyTotal: 0,
-  historyMore: false,
+  historyComplete: false,
   historyBusy: false,
   historyError: null,
+  archiveFilter: OPEN_FILTER,
   openedLive: null,
   openedHistory: null,
 });
@@ -161,63 +167,131 @@ export async function loadOlderLive(transport: Transport): Promise<void> {
   }
 }
 
-async function loadGames(transport: Transport, who: LivePlayer, start: number, append: boolean) {
-  set({ historyBusy: true, historyError: null });
-  try {
-    const result = await getLiveHistory(transport, who.pid, start);
-    set((s) => ({
-      history: append ? appendUnique(s.history, result.games) : result.games,
-      historyTotal: result.total,
-      historyMore: result.more,
-    }));
-  } catch (failure) {
-    set({ historyError: toTransportError(failure).code });
-  } finally {
-    set({ historyBusy: false });
-  }
+/** One player's game list as far as it has been fetched. */
+interface Archive {
+  games: LiveHistoryGame[];
+  total: number;
+  /** The `start` of the next page to ask for. */
+  nextStart: number;
+  complete: boolean;
 }
 
-const clearGames = { history: [], historyTotal: 0, historyMore: false };
+// Every player's list fetched this run, by player id.
+const archives = new Map<string, Archive>();
+
+// Bumped by every player search, so an older search's late answer and its end are ignored.
+let searchGeneration = 0;
+
+// Bumped whenever the shown player changes. A loop that began under an older value stops after its
+// current request; that answer still goes into its player's archive, never into the shown list.
+let historyGeneration = 0;
+
+const noGames = { history: [], historyTotal: 0, historyComplete: false, historyBusy: false };
+
+function showArchive(entry: Archive) {
+  set({ history: entry.games, historyTotal: entry.total, historyComplete: entry.complete });
+}
+
+/**
+ * Fetch the rest of `who`'s list, one page at a time, showing each page as it lands. A page is
+ * applied only while its `start` is still the archive's next offset, so a second loop for the same
+ * player never skips or repeats a page. Loading stops at the end of the list, on an empty page, or
+ * on a page that brings nothing new, so a source that never says "no more" cannot loop. The last
+ * two only pause it: the list stays incomplete, and retrying or choosing the player again resumes.
+ */
+async function loadArchive(transport: Transport, who: LivePlayer): Promise<void> {
+  const mine = ++historyGeneration;
+  let entry = archives.get(who.pid);
+  if (!entry) {
+    entry = { games: [], total: 0, nextStart: 0, complete: false };
+    archives.set(who.pid, entry);
+  }
+  showArchive(entry);
+  set({ historyError: null, historyBusy: !entry.complete });
+  while (!entry.complete) {
+    const start = entry.nextStart;
+    let page: Awaited<ReturnType<typeof getLiveHistory>>;
+    try {
+      page = await getLiveHistory(transport, who.pid, start);
+    } catch (failure) {
+      if (mine === historyGeneration)
+        set({ historyError: toTransportError(failure).code, historyBusy: false });
+      return;
+    }
+    let stalled = false;
+    if (start === entry.nextStart) {
+      const before = entry.games.length;
+      entry.games = appendUnique(entry.games, page.games);
+      entry.total = page.total;
+      entry.nextStart = start + page.games.length;
+      if (!page.more) entry.complete = true;
+      else stalled = page.games.length === 0 || entry.games.length === before;
+    }
+    if (mine !== historyGeneration) return;
+    showArchive(entry);
+    if (stalled) break;
+  }
+  set({ historyBusy: false });
+}
 
 /** Search players by name; a single hit is chosen at once and its games load. */
 export async function searchPlayers(transport: Transport, name: string): Promise<void> {
   const query = name.trim();
   if (!query) return;
+  const mine = ++searchGeneration;
+  historyGeneration += 1;
   set({
     searching: true,
     searched: true,
     historyError: null,
     players: [],
     player: null,
-    ...clearGames,
+    ...noGames,
   });
   try {
     const found = await searchLivePlayers(transport, query);
+    if (mine !== searchGeneration) return;
     set({ players: found });
     if (found.length === 1) {
-      set({ player: found[0] });
-      await loadGames(transport, found[0], 0, false);
+      set({ searching: false });
+      await choosePlayer(transport, found[0]);
     }
   } catch (failure) {
-    set({ historyError: toTransportError(failure).code });
+    if (mine === searchGeneration) set({ historyError: toTransportError(failure).code });
   } finally {
-    set({ searching: false });
+    if (mine === searchGeneration) set({ searching: false });
   }
 }
 
+/** Show `who`'s games, fetching what is not held yet. Text and years reset; the order stays. */
 export async function choosePlayer(transport: Transport, who: LivePlayer): Promise<void> {
-  set({ player: who, ...clearGames });
-  await loadGames(transport, who, 0, false);
+  set((s) => ({
+    player: who,
+    archiveFilter: { ...OPEN_FILTER, order: s.archiveFilter.order },
+  }));
+  await loadArchive(transport, who);
 }
 
-export async function loadMoreHistory(transport: Transport): Promise<void> {
-  const { player, history, historyBusy } = get();
-  if (!player || historyBusy) return;
-  await loadGames(transport, player, history.length, true);
+/** Back to the player list: the shown loop stops after its current request. */
+export function leavePlayer(): void {
+  historyGeneration += 1;
+  set({ player: null, historyError: null, ...noGames });
+}
+
+/** Carry on fetching the shown player's list from the page that failed. */
+export async function retryArchive(transport: Transport): Promise<void> {
+  const { player } = get();
+  if (player) await loadArchive(transport, player);
+}
+
+export function setArchiveFilter(patch: Partial<ArchiveFilter>): void {
+  set((s) => ({ archiveFilter: { ...s.archiveFilter, ...patch } }));
 }
 
 /** Tests only. */
 export function resetLiveStore(): void {
   generation += 1;
+  historyGeneration += 1;
+  archives.clear();
   useLiveStore.setState(initialState(), true);
 }
