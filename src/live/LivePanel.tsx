@@ -323,13 +323,3 @@ export function LivePanel(): ReactNode {
     </div>
   );
 }
-
-/** Temporary: GameMenu's popover still renders this. Task 4 removes it together with the popover. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function LivePanelContent(_props: { onDone(): void }): ReactNode {
-  return (
-    <div className="h-[24rem] w-[27rem]">
-      <LivePanel />
-    </div>
-  );
-}

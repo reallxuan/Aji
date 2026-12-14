@@ -940,7 +940,6 @@
     "allBranches": "All branches"
   },
   "live": {
-    "title": "Live Games",
     "loading": "Loading…",
     "refresh": "Refresh",
     "tabLive": "Live",

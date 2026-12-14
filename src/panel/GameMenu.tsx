@@ -11,7 +11,7 @@ import {
   ScanSearchIcon,
 } from 'lucide-react';
 import { cn } from 'cn';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   DropdownMenu,
@@ -43,8 +43,7 @@ import { useActionContext } from '../game/useActionContext';
 import { clearAnalysis, openJobPanel } from '../job/actions';
 import { JobPanelContent } from '../job/JobPanel';
 import { useJobPanelStore } from '../job/jobPanelStore';
-import { LivePanelContent } from '../live/LivePanel';
-import { useLivePanelStore } from '../live/livePanelStore';
+import { openLivePanel } from '../live/openLivePanel';
 import { useScoringStore } from '../scoring/scoringStore';
 import type { RecentEntry } from '../platform/files';
 import type { CacheScope } from '../transport/generated/CacheScope';
@@ -130,15 +129,6 @@ export function GameMenu({
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   const panelOpen = useJobPanelStore((s) => s.open);
   const setPanelOpen = useJobPanelStore((s) => s.setOpen);
-  const liveOpen = useLivePanelStore((s) => s.open);
-  const setLiveOpen = useLivePanelStore((s) => s.setOpen);
-  // One popover, one panel: opening either closes the other, including from a key or command.
-  useEffect(() => {
-    if (liveOpen) setPanelOpen(false);
-  }, [liveOpen, setPanelOpen]);
-  useEffect(() => {
-    if (panelOpen) setLiveOpen(false);
-  }, [panelOpen, setLiveOpen]);
   // Escape gives focus back to the trigger, as a menu should; after a choice it stays off it,
   // so ↓ steps the game instead of reopening the menu (M6 minor #8).
   const escaped = useRef(false);
@@ -147,10 +137,9 @@ export function GameMenu({
 
   return (
     <Popover
-      open={panelOpen || liveOpen || (infoOpen && !narrow)}
+      open={panelOpen || (infoOpen && !narrow)}
       onOpenChange={(open) => {
         if (infoOpen) setInfoOpen(open);
-        else if (liveOpen) setLiveOpen(open);
         else setPanelOpen(open);
       }}
     >
@@ -185,8 +174,8 @@ export function GameMenu({
           onCloseAutoFocus={(event) => {
             if (escaped.current) return;
             event.preventDefault();
-            // The analysis and live panels take focus into themselves.
-            if (useJobPanelStore.getState().open || useLivePanelStore.getState().open) return;
+            // The analysis panel takes focus into itself.
+            if (useJobPanelStore.getState().open) return;
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
           }}
         >
@@ -241,7 +230,7 @@ export function GameMenu({
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem className="gap-2.5" onSelect={() => setLiveOpen(true)}>
+          <DropdownMenuItem className="gap-2.5" onSelect={openLivePanel}>
             <RadioIcon className={icon} aria-hidden />
             {t('menu.live')}
           </DropdownMenuItem>
@@ -303,18 +292,13 @@ export function GameMenu({
           collisionPadding={12}
           className="w-auto p-0"
           onOpenAutoFocus={(event) => {
-            // Return starts in the analysis panel; the live panel takes the default focus.
-            if (!panelOpen) return;
+            // Return starts in the analysis panel.
             event.preventDefault();
             const start = (event.currentTarget as HTMLElement).querySelector(START_BUTTON);
             if (start instanceof HTMLElement) start.focus();
           }}
         >
-          {liveOpen ? (
-            <LivePanelContent onDone={() => setLiveOpen(false)} />
-          ) : (
-            <JobPanelContent onDone={() => setPanelOpen(false)} />
-          )}
+          <JobPanelContent onDone={() => setPanelOpen(false)} />
         </PopoverContent>
       )}
     </Popover>

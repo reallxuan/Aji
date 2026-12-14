@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 import { useTranslation } from 'react-i18next';
 import { panelLabelKey } from '../layout/registry';
+import { hasLiveGame, useLiveStore } from '../live/liveStore';
 import { type PanelRef, refId } from '../layout/model';
 
 /**
@@ -23,6 +24,7 @@ export function TabRow({
   touch?: boolean;
 }) {
   const { t } = useTranslation();
+  const liveNow = useLiveStore(hasLiveGame);
   return (
     <div
       role="tablist"
@@ -43,6 +45,13 @@ export function TabRow({
           )}
           onClick={() => onSelect(ref)}
         >
+          {ref.kind === 'live' && liveNow && (
+            <span
+              role="img"
+              aria-label={t('live.hasLive')}
+              className="mr-1.5 inline-block size-1.5 rounded-full bg-engine-error align-middle"
+            />
+          )}
           {label ? label(ref) : t(panelLabelKey(ref))}
         </button>
       ))}

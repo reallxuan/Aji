@@ -1,9 +1,12 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { useDeviceStore } from '../device/deviceStore';
+import { resetDeviceStore, useDeviceStore } from '../device/deviceStore';
 import { resetGameStore } from '../game/gameStore';
 import { renderWithGame } from '../game/renderWithGame';
 import { makeSnapshot } from '../game/testing';
+import { selectTab } from '../layout/ops';
+import { presetLayout } from '../layout/presets';
+import { currentLayout, resetLayoutDraft, setLayout } from '../layout/useLayout';
 import { GameMenu } from './GameMenu';
 
 afterEach(() => resetGameStore());
@@ -211,4 +214,22 @@ it('opens game information from the title as a full sheet in a narrow frame', as
   );
   expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   expect(screen.getByLabelText('棋局名称')).toBeInTheDocument();
+});
+
+it('the live item shows the live panel and opens no popover', async () => {
+  resetDeviceStore();
+  resetLayoutDraft();
+  setLayout(selectTab(presetLayout('default'), { kind: 'comments' }));
+  renderWithGame(<GameMenu />);
+  const menu = await openMenu('未命名棋局');
+  await act(async () => {
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '实时职业棋局' }));
+  });
+  const layout = currentLayout();
+  expect(layout.preset).toBe('default');
+  expect(layout.wideTabs?.record).toBe('live');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('实时职业棋局')).toBeNull();
+  resetDeviceStore();
+  resetLayoutDraft();
 });
