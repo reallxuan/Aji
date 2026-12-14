@@ -1,23 +1,35 @@
-import { type FormEvent, type ReactNode } from 'react';
+import { type FormEvent, type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { openLive, openLiveHistory } from '../game/actions';
 import { useGameStore } from '../game/gameStore';
 import { useActionContext } from '../game/useActionContext';
+import { infoInputClass } from '../panel/ResultField';
 import type { LiveGame } from '../transport/generated/LiveGame';
+import { archiveYears, filterArchive, isFiltering, type ArchiveOrder } from './archiveFilter';
 import {
   choosePlayer,
   leavePlayer,
   liveRows,
   loadOlderLive,
   refreshLive,
+  retryArchive,
   searchPlayers,
+  setArchiveFilter,
   useLiveStore,
   type LiveSide,
 } from './liveStore';
 import { useLiveRefresh } from './useLiveRefresh';
 
 type Status = LiveGame['status'];
+type YearEnd = 'from' | 'to';
+
+const FROM: YearEnd = 'from';
+const TO: YearEnd = 'to';
+const ORDERS: { value: ArchiveOrder; label: string }[] = [
+  { value: 'newest', label: 'live.orderNewest' },
+  { value: 'oldest', label: 'live.orderOldest' },
+];
 
 const LIVE: LiveSide = 'live';
 const HISTORY: LiveSide = 'history';
@@ -45,6 +57,11 @@ export function LivePanel(): ReactNode {
   const { t } = useTranslation();
   const ctx = useActionContext();
   const live = useLiveStore();
+  const shownGames = useMemo(
+    () => filterArchive(live.history, live.archiveFilter),
+    [live.history, live.archiveFilter],
+  );
+  const years = useMemo(() => archiveYears(live.history), [live.history]);
   const gameRevision = useGameStore((s) => s.snapshot?.gameRevision);
   const { side } = live;
 
@@ -155,6 +172,31 @@ export function LivePanel(): ReactNode {
     </>
   );
 
+  const filter = live.archiveFilter;
+  const progressText = t('live.archiveProgress', {
+    loaded: live.history.length,
+    total: live.historyTotal,
+  });
+  const progressPercent =
+    live.historyTotal > 0 ? Math.min(100, (live.history.length / live.historyTotal) * 100) : 0;
+  const yearSelect = (end: YearEnd) => (
+    <select
+      aria-label={t(end === FROM ? 'live.yearFrom' : 'live.yearTo')}
+      className={infoInputClass}
+      value={filter[end] ?? ''}
+      onChange={(event) =>
+        setArchiveFilter({ [end]: event.target.value === '' ? null : Number(event.target.value) })
+      }
+    >
+      <option value="">{t('live.yearAll')}</option>
+      {years.map((year) => (
+        <option key={year} value={year}>
+          {year}
+        </option>
+      ))}
+    </select>
+  );
+
   const historySide = (
     <>
       <form className="flex items-end gap-1.5" onSubmit={search}>
@@ -177,7 +219,22 @@ export function LivePanel(): ReactNode {
           {errorText(live.historyError)}
         </p>
       )}
-      {(live.searching || live.historyBusy) && (
+      {live.player &&
+        !live.historyBusy &&
+        !live.historyComplete &&
+        (live.historyError || live.history.length > 0) && (
+          <div className="mt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void retryArchive(ctx.transport)}
+            >
+              {t('live.retry')}
+            </Button>
+          </div>
+        )}
+      {(live.searching || (live.historyBusy && live.history.length === 0)) && (
         <p className="mt-1 text-[0.8125rem] text-text-muted">{t('live.loading')}</p>
       )}
       {!live.searching &&
@@ -217,9 +274,73 @@ export function LivePanel(): ReactNode {
           {!live.historyBusy && !live.historyError && live.history.length === 0 && (
             <p className="mt-1 text-[0.8125rem] text-text-muted">{t('live.historyEmpty')}</p>
           )}
+          {live.historyBusy && live.history.length > 0 && (
+            <div
+              role="progressbar"
+              aria-label={progressText}
+              aria-valuemin={0}
+              aria-valuenow={live.history.length}
+              aria-valuemax={live.historyTotal}
+              className="mt-1 flex flex-col gap-1 text-[0.75rem] text-text-muted"
+            >
+              <span>{progressText}</span>
+              <span className="h-1 overflow-hidden rounded-full bg-divider-soft">
+                <span
+                  className="block h-full bg-text-muted"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </span>
+            </div>
+          )}
           {live.history.length > 0 && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              <input
+                type="text"
+                autoComplete="off"
+                aria-label={t('live.archiveFilter')}
+                placeholder={t('live.archiveFilter')}
+                className="h-7 rounded-md border border-hairline bg-transparent px-2 text-[0.84375rem] text-text outline-none focus-visible:border-text-muted"
+                value={filter.text}
+                onChange={(event) => setArchiveFilter({ text: event.target.value })}
+              />
+              <div className="flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
+                {yearSelect(FROM)}
+                <span className="text-text-muted">{t('live.yearRange')}</span>
+                {yearSelect(TO)}
+                <select
+                  aria-label={t('live.order')}
+                  className={`${infoInputClass} ml-auto`}
+                  value={filter.order}
+                  onChange={(event) =>
+                    setArchiveFilter({ order: event.target.value as ArchiveOrder })
+                  }
+                >
+                  {ORDERS.map((order) => (
+                    <option key={order.value} value={order.value}>
+                      {t(order.label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {isFiltering(filter) && (
+                <p className="text-[0.75rem] text-text-muted">
+                  {live.historyComplete
+                    ? t('live.matches', { count: shownGames.length })
+                    : t('live.matchesPartial', {
+                        count: shownGames.length,
+                        loaded: live.history.length,
+                        total: live.historyTotal,
+                      })}
+                </p>
+              )}
+              {shownGames.length === 0 && (
+                <p className="text-[0.8125rem] text-text-muted">{t('live.noMatch')}</p>
+              )}
+            </div>
+          )}
+          {shownGames.length > 0 && (
             <ul className="mt-1 flex flex-col">
-              {live.history.map((game) => {
+              {shownGames.map((game) => {
                 const current = isCurrent(live.openedHistory, game.id);
                 return (
                   <li key={game.id}>

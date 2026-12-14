@@ -392,3 +392,156 @@ it('shows a failed player search as an alert', async () => {
   });
   expect(await screen.findByRole('alert')).toHaveTextContent('Yike did not answer');
 });
+
+const spring = archived({
+  id: 'a',
+  event: 'Spring Cup',
+  date: '2015-04-01',
+  white: 'Park Junghwan',
+});
+const historical = archived({ id: 'b' });
+const autumn = archived({ id: 'c', event: 'Autumn Cup', date: '2012-06-01', white: 'Shin Jinseo' });
+
+/** One player, Ke Jie, whose archive is [spring, historical] then [autumn]; page 2 can be held. */
+function archiveAnswer(second: 'hold' | 'fail' | 'answer' = 'answer') {
+  let release: () => void = () => {};
+  const answer: Answer = (request) => {
+    if (request.type === 'liveList') return list([]);
+    if (request.type === 'liveSearchPlayers') return { type: 'livePlayers', players: [player()] };
+    if (request.type !== 'livePlayerGames') return undefined;
+    if (request.start === 0)
+      return { type: 'liveHistory', total: 3, games: [spring, historical], more: true };
+    if (second === 'fail') throw new TransportError('liveUnavailable', 'down');
+    const last: Response = { type: 'liveHistory', total: 3, games: [autumn], more: false };
+    if (second === 'answer') return last;
+    return new Promise<Response>((resolve) => {
+      release = () => resolve(last);
+    });
+  };
+  return { answer, release: () => release() };
+}
+
+async function searchKe() {
+  await toHistory();
+  fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke Jie' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  });
+  await screen.findByText('Spring Cup');
+}
+
+const shownEvents = () =>
+  [...document.querySelectorAll('[data-live-history]')].map(
+    (row) => row.querySelector('span span')!.textContent,
+  );
+
+it('shows the loading progress until the archive is complete', async () => {
+  const archive = archiveAnswer('hold');
+  mount(archive.answer);
+  await searchKe();
+  const bar = screen.getByRole('progressbar', { name: 'Loading 2 of 3' });
+  expect(bar).toHaveAttribute('aria-valuenow', '2');
+  expect(bar).toHaveAttribute('aria-valuemax', '3');
+  await act(async () => archive.release());
+  expect(await screen.findByText('Autumn Cup')).toBeInTheDocument();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+
+it('filters by text and counts the matches, partial while loading', async () => {
+  const archive = archiveAnswer('hold');
+  mount(archive.answer);
+  await searchKe();
+  fireEvent.change(screen.getByLabelText('Competition or player'), { target: { value: 'spring' } });
+  expect(shownEvents()).toEqual(['Spring Cup']);
+  expect(screen.getByText('1 game matches (2 of 3 loaded)')).toBeInTheDocument();
+  await act(async () => archive.release());
+  expect(await screen.findByText('1 game matches')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Competition or player'), { target: { value: 'shin' } });
+  expect(shownEvents()).toEqual(['Autumn Cup']);
+});
+
+it('narrows by years listed from the archive, newest first', async () => {
+  mount(archiveAnswer().answer);
+  await searchKe();
+  await screen.findByText('Autumn Cup');
+  const from = screen.getByLabelText('From year');
+  expect([...from.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+    'All',
+    '2015',
+    '2012',
+    '2008',
+  ]);
+  fireEvent.change(from, { target: { value: '2012' } });
+  expect(shownEvents()).toEqual(['Spring Cup', 'Autumn Cup']);
+  fireEvent.change(screen.getByLabelText('To year'), { target: { value: '2012' } });
+  expect(shownEvents()).toEqual(['Autumn Cup']);
+});
+
+it('orders oldest first on request', async () => {
+  mount(archiveAnswer().answer);
+  await searchKe();
+  await screen.findByText('Autumn Cup');
+  expect(shownEvents()).toEqual(['Spring Cup', 'Autumn Cup', 'Historical Cup']);
+  fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'oldest' } });
+  expect(shownEvents()).toEqual(['Historical Cup', 'Autumn Cup', 'Spring Cup']);
+});
+
+it('says so when nothing matches', async () => {
+  mount(archiveAnswer().answer);
+  await searchKe();
+  fireEvent.change(screen.getByLabelText('Competition or player'), { target: { value: 'nobody' } });
+  expect(screen.getByText('No games match.')).toBeInTheDocument();
+  expect(shownEvents()).toEqual([]);
+});
+
+it('keeps the loaded games after a failed page, and retry asks for that page again', async () => {
+  const { requests } = mount(archiveAnswer('fail').answer);
+  await searchKe();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Yike did not answer');
+  expect(shownEvents()).toEqual(['Spring Cup', 'Historical Cup']);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  });
+  const second = requests.filter(
+    (request) => request.type === 'livePlayerGames' && request.start === 2,
+  );
+  expect(second).toHaveLength(2);
+});
+
+it('resets the text after another player is chosen and keeps the order', async () => {
+  mount(archiveAnswer().answer);
+  await searchKe();
+  fireEvent.change(screen.getByLabelText('Competition or player'), { target: { value: 'spring' } });
+  fireEvent.change(screen.getByLabelText('Order'), { target: { value: 'oldest' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Another player' }));
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  });
+  await screen.findByText('Spring Cup');
+  expect(screen.getByLabelText('Competition or player')).toHaveValue('');
+  expect(screen.getByLabelText('Order')).toHaveValue('oldest');
+});
+
+it('offers Retry when the loading pauses on an empty page, and counts the list as partial', async () => {
+  const { requests } = mount((request) => {
+    if (request.type === 'liveList') return list([]);
+    if (request.type === 'liveSearchPlayers') return { type: 'livePlayers', players: [player()] };
+    if (request.type !== 'livePlayerGames') return undefined;
+    return request.start === 0
+      ? { type: 'liveHistory', total: 3, games: [spring, historical], more: true }
+      : { type: 'liveHistory', total: 3, games: [], more: true };
+  });
+  await searchKe();
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  fireEvent.change(screen.getByLabelText('Competition or player'), { target: { value: 'spring' } });
+  expect(screen.getByText('1 game matches (2 of 3 loaded)')).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(retry);
+  });
+  const second = requests.filter(
+    (request) => request.type === 'livePlayerGames' && request.start === 2,
+  );
+  expect(second).toHaveLength(2);
+});
