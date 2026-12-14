@@ -959,14 +959,15 @@
     "versus": "{{black}} vs {{white}}",
     "moves_one": "{{count}} move",
     "moves_other": "{{count}} moves",
-    "startsAt": "Starts {{date}} at {{time}}",
     "result": "Result: {{result}}",
     "relayedBy": "Relayed by {{name}}",
-    "status": {
-      "upcoming": "Upcoming",
-      "live": "Live",
-      "finished": "Finished"
-    }
+    "group": {
+      "live": "Live {{count}}",
+      "upcoming": "Upcoming {{count}}",
+      "finished": "Finished {{count}}"
+    },
+    "liveNow": "Live now",
+    "hasLive": "Games are live"
   },
   "swings": {
     "by": "By",

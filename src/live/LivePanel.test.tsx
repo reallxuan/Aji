@@ -1,6 +1,6 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { resetGameStore } from '../game/gameStore';
+import { resetGameStore, useGameStore } from '../game/gameStore';
 import { renderWithGame } from '../game/renderWithGame';
 import { makeSnapshot } from '../game/testing';
 import type { LiveGame } from '../transport/generated/LiveGame';
@@ -9,9 +9,13 @@ import type { LivePlayer } from '../transport/generated/LivePlayer';
 import type { Request } from '../transport/generated/Request';
 import type { Response } from '../transport/generated/Response';
 import { TransportError } from '../transport/transport';
-import { LivePanelContent } from './LivePanel';
+import { LivePanel } from './LivePanel';
+import { refreshLive, resetLiveStore, useLiveStore } from './liveStore';
 
-afterEach(() => resetGameStore());
+afterEach(() => {
+  resetGameStore();
+  resetLiveStore();
+});
 
 const room = (over: Partial<LiveGame> = {}): LiveGame => ({
   id: 'room-1',
@@ -47,24 +51,26 @@ const player = (over: Partial<LivePlayer> = {}): LivePlayer => ({
   ...over,
 });
 
-function mount(answer: (request: Request) => Response | Promise<Response> | undefined) {
-  let closed = 0;
-  const harness = renderWithGame(<LivePanelContent onDone={() => closed++} />, {
+type Answer = (request: Request) => Response | Promise<Response> | undefined;
+
+function mount(answer: Answer) {
+  return renderWithGame(<LivePanel />, {
     language: 'en',
     snapshot: makeSnapshot({ revision: 7, gameRevision: 5 }),
     answer,
   });
-  return { ...harness, closed: () => closed };
 }
+
+const list = (games: LiveGame[], more = false): Response => ({ type: 'liveList', games, more });
+const ids = () =>
+  screen
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('[data-live-game]')?.getAttribute('data-live-game'));
 
 it('shows a loading line while the list runs', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  mount((request) =>
-    request.type === 'liveList'
-      ? gate.then(() => ({ type: 'liveList', games: [], more: false }))
-      : undefined,
-  );
+  mount((request) => (request.type === 'liveList' ? gate.then(() => list([])) : undefined));
   expect(screen.getByText('Loading…')).toBeInTheDocument();
   await act(async () => {
     release();
@@ -73,109 +79,140 @@ it('shows a loading line while the list runs', async () => {
   expect(await screen.findByText('No live games right now.')).toBeInTheDocument();
 });
 
-it('lists the games in the order the backend sent them', async () => {
+it('groups rooms by status with counts', async () => {
   mount((request) =>
     request.type === 'liveList'
-      ? {
-          type: 'liveList',
-          more: false,
-          games: [
-            room(),
-            room({
-              id: 'room-2',
-              event: 'League',
-              black: 'Cho Chikun',
-              white: 'Iyama Yuta',
-              date: '2026-12-04',
-              startTime: '10:00',
-              moves: 128,
-              status: 'live',
-              relayedBy: 'Yike',
-            }),
-            room({
-              id: 'room-3',
-              event: 'Final',
-              black: 'Ke Jie',
-              white: 'Shin Jinseo',
-              date: '2026-12-03',
-              startTime: '09:00',
-              moves: 301,
-              status: 'finished',
-              result: 'B+R',
-            }),
-          ],
-        }
+      ? list([
+          room({ id: 'a', status: 'live' }),
+          room({ id: 'b', status: 'upcoming' }),
+          room({ id: 'c', status: 'finished', result: 'B+R' }),
+          room({ id: 'd', status: 'live' }),
+        ])
       : undefined,
   );
-  expect(await screen.findByText('Spring Cup')).toBeInTheDocument();
-  const rows = screen
-    .getAllByRole('listitem')
-    .map((item) => item.querySelector('[data-live-game]')?.getAttribute('data-live-game'));
-  expect(rows).toEqual(['room-1', 'room-2', 'room-3']);
-  expect(screen.getByText('Upcoming')).toBeInTheDocument();
-  const league = screen.getByText('League').closest('li')!;
-  expect(within(league).getByText('Live')).toBeInTheDocument();
-  expect(screen.getByText('Finished')).toBeInTheDocument();
-  expect(screen.getByText('Lee Sedol vs Park Junghwan')).toBeInTheDocument();
-  expect(screen.getByText('Starts 2026-12-05 at 19:00')).toBeInTheDocument();
-  expect(screen.getByText('128 moves')).toBeInTheDocument();
-  expect(screen.getByText('Result: B+R')).toBeInTheDocument();
-  expect(screen.getByText('Relayed by Yike')).toBeInTheDocument();
-  expect(screen.getByText('2026-12-04')).toBeInTheDocument();
+  await screen.findByRole('heading', { name: 'Live 2' });
+  expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+    'Live 2',
+    'Upcoming 1',
+    'Finished 1',
+  ]);
+  expect(ids()).toEqual(['a', 'd', 'b', 'c']);
 });
 
-it('loads older pages and appends them without duplicates', async () => {
+it("shows each status's left and right columns", async () => {
+  mount((request) =>
+    request.type === 'liveList'
+      ? list([
+          room({ id: 'a', status: 'live', moves: 156, date: '2026-12-01' }),
+          room({ id: 'b', status: 'upcoming', startTime: '19:00', date: '2026-12-05' }),
+          room({ id: 'c', status: 'finished', date: '2026-11-30', result: 'W+3.5' }),
+        ])
+      : undefined,
+  );
+  await screen.findByText('Live now');
+  expect(screen.getByText('156 moves')).toBeInTheDocument();
+  expect(screen.getByText('19:00')).toBeInTheDocument();
+  expect(screen.getByText('2026-12-05')).toBeInTheDocument();
+  expect(screen.getByText('2026-11-30')).toBeInTheDocument();
+  expect(screen.getByText('Result: W+3.5')).toBeInTheDocument();
+  expect(screen.getAllByText('Lee Sedol vs Park Junghwan')).toHaveLength(3);
+});
+
+it("puts the relayer in the row's title", async () => {
+  mount((request) =>
+    request.type === 'liveList' ? list([room({ relayedBy: 'Kim' })]) : undefined,
+  );
+  const row = (await screen.findByText('Spring Cup')).closest('button')!;
+  expect(row.getAttribute('title')).toContain('Kim');
+});
+
+it('highlights the room on the board', async () => {
+  const opened = makeSnapshot({ revision: 8, gameRevision: 9 });
   mount((request) => {
-    if (request.type !== 'liveList') return undefined;
-    if ((request.page ?? 1) === 1) {
-      return { type: 'liveList', games: [room()], more: true };
-    }
-    return {
-      type: 'liveList',
-      games: [room(), room({ id: 'room-2', event: 'Older Cup' })],
-      more: false,
-    };
-  });
-  await screen.findByText('Spring Cup');
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Load older' }));
-  });
-  expect(await screen.findByText('Older Cup')).toBeInTheDocument();
-  const rows = screen
-    .getAllByRole('listitem')
-    .map((item) => item.querySelector('[data-live-game]')?.getAttribute('data-live-game'));
-  expect(rows).toEqual(['room-1', 'room-2']);
-  expect(screen.queryByRole('button', { name: 'Load older' })).not.toBeInTheDocument();
-});
-
-it('a row opens the game through the guard and closes the panel', async () => {
-  const opened = makeSnapshot({ revision: 8, gameRevision: 5 });
-  const { requests, closed } = mount((request) => {
-    if (request.type === 'liveList') {
-      return { type: 'liveList', games: [room()], more: false };
-    }
+    if (request.type === 'liveList') return list([room(), room({ id: 'room-2' })]);
     if (request.type === 'liveOpen') return { type: 'game', snapshot: opened, warnings: [] };
     return undefined;
   });
-  const row = (await screen.findByText('Spring Cup')).closest('button');
-  expect(row).not.toBeNull();
+  const row = (await screen.findAllByText('Spring Cup'))[0].closest('button')!;
+  expect(row).not.toHaveAttribute('aria-current');
   await act(async () => {
-    fireEvent.click(row!);
+    fireEvent.click(row);
   });
-  // The guard approved the session revision (7), as opening a file does; the reply is newer.
+  expect(row).toHaveAttribute('aria-current', 'true');
+  expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
+  act(() => useGameStore.getState().apply({ ...opened, revision: 12 }));
+  expect(row).toHaveAttribute('aria-current', 'true');
+  act(() => useGameStore.getState().apply({ ...opened, revision: 13, gameRevision: 10 }));
+  expect(row).not.toHaveAttribute('aria-current');
+});
+
+it('opens the game through the guard', async () => {
+  const opened = makeSnapshot({ revision: 8, gameRevision: 9 });
+  const { requests } = mount((request) => {
+    if (request.type === 'liveList') return list([room()]);
+    if (request.type === 'liveOpen') return { type: 'game', snapshot: opened, warnings: [] };
+    return undefined;
+  });
+  const row = (await screen.findByText('Spring Cup')).closest('button')!;
+  await act(async () => {
+    fireEvent.click(row);
+  });
   expect(requests.filter((request) => request.type === 'liveOpen')).toEqual([
     { type: 'liveOpen', id: 'room-1', expectedRevision: 7 },
   ]);
-  expect(closed()).toBe(1);
 });
 
-it('shows the error text when the list fails, and retries on Refresh', async () => {
+it('keeps the side and the search across remounts', async () => {
+  const answer: Answer = (request) => (request.type === 'liveList' ? list([]) : undefined);
+  const first = mount(answer);
+  await screen.findByText('No live games right now.');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Game archive' }));
+  });
+  fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke Jie' } });
+  first.unmount();
+  mount(answer);
+  expect(screen.getByRole('tab', { name: 'Game archive' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(screen.getByLabelText('Player name')).toHaveValue('Ke Jie');
+});
+
+it('sends no list request on the history side', async () => {
+  const { requests } = mount((request) => (request.type === 'liveList' ? list([]) : undefined));
+  await screen.findByText('No live games right now.');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('tab', { name: 'Game archive' }));
+  });
+  expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
+  expect(requests.filter((request) => request.type === 'liveList')).toHaveLength(1);
+});
+
+it('shows a failed refresh above the kept rows', async () => {
+  let attempts = 0;
+  mount((request) => {
+    if (request.type !== 'liveList') return undefined;
+    attempts += 1;
+    if (attempts === 1) return list([room()]);
+    throw new TransportError('liveUnavailable', 'down');
+  });
+  await screen.findByText('Spring Cup');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  });
+  expect(await screen.findByText('Yike did not answer. Try again later.')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText('Spring Cup')).toBeInTheDocument();
+});
+
+it('shows the error as an alert when there are no rows, and retries on Refresh', async () => {
   let attempts = 0;
   mount((request) => {
     if (request.type !== 'liveList') return undefined;
     attempts += 1;
     if (attempts === 1) throw new TransportError('liveUnavailable', 'down');
-    return { type: 'liveList', games: [room()], more: false };
+    return list([room()]);
   });
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Yike did not answer. Try again later.',
@@ -187,93 +224,173 @@ it('shows the error text when the list fails, and retries on Refresh', async () 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('searches a player, lists their games and opens one', async () => {
-  const opened = makeSnapshot({ revision: 8, gameRevision: 5 });
-  const { requests, closed } = mount((request) => {
-    if (request.type === 'liveList') {
-      return { type: 'liveList', games: [], more: false };
-    }
-    if (request.type === 'liveSearchPlayers') {
-      return {
-        type: 'livePlayers',
-        players: [player(), player({ name: 'Ke Jie Jr', pid: '1200' })],
-      };
-    }
-    if (request.type === 'livePlayerGames') {
-      return { type: 'liveHistory', total: 2, games: [archived()], more: true };
-    }
-    if (request.type === 'liveHistoryOpen') {
-      return { type: 'game', snapshot: opened, warnings: [] };
-    }
-    return undefined;
+it('Load older and Refresh call the store actions, one request each', async () => {
+  const { requests } = mount((request) => {
+    if (request.type !== 'liveList') return undefined;
+    return (request.page ?? 1) === 1
+      ? list([room()], true)
+      : list([room(), room({ id: 'room-2', event: 'Older Cup' })]);
   });
+  await screen.findByText('Spring Cup');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Load older' }));
+  });
+  expect(await screen.findByText('Older Cup')).toBeInTheDocument();
+  expect(ids()).toEqual(['room-1', 'room-2']);
+  expect(
+    requests.filter((r) => r.type === 'liveList').map((r) => (r as { page?: number }).page ?? 1),
+  ).toEqual([1, 2]);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  });
+  expect(requests.filter((r) => r.type === 'liveList')).toHaveLength(3);
+  expect(screen.queryByText('Older Cup')).not.toBeInTheDocument();
+});
+
+it('disables Refresh while a manual refresh runs and sends no second request', async () => {
+  const gates: (() => void)[] = [];
+  let calls = 0;
+  const { requests } = mount((request) => {
+    if (request.type !== 'liveList') return undefined;
+    calls += 1;
+    if (calls === 1) return list([room()]);
+    return new Promise<Response>((resolve) => gates.push(() => resolve(list([room()]))));
+  });
+  await screen.findByText('Spring Cup');
+  const button = screen.getByRole('button', { name: 'Refresh' });
+  expect(button).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(requests.filter((r) => r.type === 'liveList')).toHaveLength(2);
+  await act(async () => {
+    gates[0]();
+  });
+  expect(button).toBeEnabled();
+  expect(button).toHaveAttribute('aria-busy', 'false');
+});
+
+it('enables Refresh again when a manual refresh fails', async () => {
+  let calls = 0;
+  mount((request) => {
+    if (request.type !== 'liveList') return undefined;
+    calls += 1;
+    if (calls === 1) return list([room()]);
+    throw new TransportError('liveUnavailable', 'down');
+  });
+  await screen.findByText('Spring Cup');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  });
+  await screen.findByText('Yike did not answer. Try again later.');
+  expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+});
+
+it('an automatic refresh in flight does not disable Refresh', async () => {
+  let calls = 0;
+  const { transport } = mount((request) => {
+    if (request.type !== 'liveList') return undefined;
+    calls += 1;
+    return calls === 1 ? list([room()]) : new Promise<Response>(() => {});
+  });
+  await screen.findByText('Spring Cup');
+  await act(async () => {
+    void refreshLive(transport, 'auto');
+  });
+  expect(useLiveStore.getState().listBusy).toBe(true);
+  expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+});
+
+async function toHistory() {
   await screen.findByText('No live games right now.');
   await act(async () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Game archive' }));
   });
+}
+
+const historyAnswer =
+  (players: LivePlayer[], opened?: ReturnType<typeof makeSnapshot>): Answer =>
+  (request) => {
+    if (request.type === 'liveList') return list([]);
+    if (request.type === 'liveSearchPlayers') return { type: 'livePlayers', players };
+    if (request.type === 'livePlayerGames')
+      return { type: 'liveHistory', total: 2, games: [archived()], more: true };
+    if (request.type === 'liveHistoryOpen' && opened)
+      return { type: 'game', snapshot: opened, warnings: [] };
+    return undefined;
+  };
+
+it('searches a player, lists their games and opens one, highlighted afterwards', async () => {
+  const opened = makeSnapshot({ revision: 8, gameRevision: 9 });
+  const { requests } = mount(
+    historyAnswer([player(), player({ name: 'Ke Jie Jr', pid: '1200' })], opened),
+  );
+  await toHistory();
   fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke Jie' } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   });
-  const first = await screen.findByText('Ke Jie');
   await act(async () => {
-    fireEvent.click(first);
+    fireEvent.click(await screen.findByText('Ke Jie'));
   });
   expect(requests).toContainEqual({ type: 'livePlayerGames', pid: '1195', start: 0 });
-  const game = await screen.findByText('Historical Cup');
+  const game = (await screen.findByText('Historical Cup')).closest('button')!;
   expect(screen.getByText('2 games')).toBeInTheDocument();
   expect(screen.getByText('Ke Jie (9p) vs Hu Ranmin (5p)')).toBeInTheDocument();
   await act(async () => {
-    fireEvent.click(game.closest('button')!);
+    fireEvent.click(game);
   });
   expect(requests.filter((request) => request.type === 'liveHistoryOpen')).toEqual([
     { type: 'liveHistoryOpen', gid: 'game-1', expectedRevision: 7 },
   ]);
-  expect(closed()).toBe(1);
+  expect(game).toHaveAttribute('aria-current', 'true');
+  act(() => useGameStore.getState().apply({ ...opened, revision: 9, gameRevision: 10 }));
+  expect(game).not.toHaveAttribute('aria-current');
 });
 
-it('opens a player directly when the search has one match', async () => {
-  const { requests } = mount((request) => {
-    if (request.type === 'liveList') {
-      return { type: 'liveList', games: [], more: false };
-    }
-    if (request.type === 'liveSearchPlayers') {
-      return { type: 'livePlayers', players: [player()] };
-    }
-    if (request.type === 'livePlayerGames') {
-      return { type: 'liveHistory', total: 1, games: [archived()], more: false };
-    }
-    return undefined;
-  });
-  await screen.findByText('No live games right now.');
-  await act(async () => {
-    fireEvent.click(screen.getByRole('tab', { name: 'Game archive' }));
-  });
+it('opens a player directly when the search has one match, and loads more games', async () => {
+  const { requests } = mount(historyAnswer([player()]));
+  await toHistory();
   fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke Jie' } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   });
   expect(await screen.findByText('Historical Cup')).toBeInTheDocument();
-  expect(requests).toContainEqual({ type: 'livePlayerGames', pid: '1195', start: 0 });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Load more games' }));
+  });
+  expect(requests).toContainEqual({ type: 'livePlayerGames', pid: '1195', start: 1 });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Another player' }));
+  });
+  expect(screen.queryByText('Historical Cup')).not.toBeInTheDocument();
 });
 
 it('says so when the player search finds nobody', async () => {
-  mount((request) => {
-    if (request.type === 'liveList') {
-      return { type: 'liveList', games: [], more: false };
-    }
-    if (request.type === 'liveSearchPlayers') {
-      return { type: 'livePlayers', players: [] };
-    }
-    return undefined;
-  });
-  await screen.findByText('No live games right now.');
-  await act(async () => {
-    fireEvent.click(screen.getByRole('tab', { name: 'Game archive' }));
-  });
+  mount(historyAnswer([]));
+  await toHistory();
   fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Nobody' } });
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   });
   expect(await screen.findByText('No player found.')).toBeInTheDocument();
+});
+
+it('shows a failed player search as an alert', async () => {
+  mount((request) => {
+    if (request.type === 'liveList') return list([]);
+    if (request.type === 'liveSearchPlayers') throw new TransportError('liveUnavailable', 'down');
+    return undefined;
+  });
+  await toHistory();
+  fireEvent.change(screen.getByLabelText('Player name'), { target: { value: 'Ke' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Yike did not answer');
 });

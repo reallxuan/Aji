@@ -959,14 +959,15 @@
     "versus": "{{black}} 对 {{white}}",
     "moves_one": "{{count}} 手",
     "moves_other": "{{count}} 手",
-    "startsAt": "{{date}} {{time}} 开始",
     "result": "结果：{{result}}",
     "relayedBy": "{{name}} 直播",
-    "status": {
-      "upcoming": "未开始",
-      "live": "进行中",
-      "finished": "已结束"
-    }
+    "group": {
+      "live": "进行中 {{count}}",
+      "upcoming": "未开始 {{count}}",
+      "finished": "已结束 {{count}}"
+    },
+    "liveNow": "直播中",
+    "hasLive": "有对局正在直播"
   },
   "swings": {
     "by": "按",
