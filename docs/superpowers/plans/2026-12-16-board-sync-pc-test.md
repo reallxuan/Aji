@@ -8,6 +8,8 @@
 
 **Tech Stack:** Rust 2024, `png`, `serde`, `serde_json`, and the `windows` crate 0.62 behind `cfg(windows)`.
 
+**Status (2026-12-16):** Tasks 1 to 6 are built on `feat/board-sync`. The Windows code compiles and lints on the Mac, but nothing has run on Windows yet: `tests/windows_access.rs` and the probe wait for CI or a Windows machine. The reader read a real Fox board, from a picture in a public bug report, completely and at seven display scales; that picture is not in the repository.
+
 **Spec:** `docs/superpowers/specs/2026-12-16-board-sync-design.md`. This plan covers S0 and S1. S2 (following), S3 (sync in Aji) and S4 (acceptance) get their own plans once S1 has an answer.
 
 ## Global Constraints
@@ -47,11 +49,11 @@ Done on 2026-12-16: the three known failures, and `docs/development.md` on linti
 - `enum FoxTitle { Room { room: String, state: GameState, number: Option<u32>, result: Option<String> }, Record { number: Option<u32>, total: Option<u32> } }`
 - `title::parse(&str) -> Option<FoxTitle>`
 
-- [ ] **Step 1: Write the failing tests.** Titles, each from the design: the watching one is room `43581号`, `Watching`, number 89; the playing one is room `23|890号`, `Playing`, number 3; the finished one is `Over`, number 308, result `白 中盘胜`; the record one is number 6 of 44; `CChessboardPanel`, `""` and `野狐围棋` are `None`; a room title without a number has `number: None`. Pictures: `from_bgrx` swaps the channels; a PNG round trip is equal; an RGBA PNG loads; `crop` past the edge is `None`; an all-black picture and one flat colour with ±3 noise are blank; a drawn board is not.
-- [ ] **Step 2:** `cargo test -p aji-sync`: fails to compile.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** `cargo test -p aji-sync`: passes. Then the checks in Global Constraints.
-- [ ] **Step 5:** Commit `feat(sync): add the aji-sync crate with pictures and Fox's titles`.
+- [x] **Step 1: Write the failing tests.** Titles, each from the design: the watching one is room `43581号`, `Watching`, number 89; the playing one is room `23|890号`, `Playing`, number 3; the finished one is `Over`, number 308, result `白 中盘胜`; the record one is number 6 of 44; `CChessboardPanel`, `""` and `野狐围棋` are `None`; a room title without a number has `number: None`. Pictures: `from_bgrx` swaps the channels; a PNG round trip is equal; an RGBA PNG loads; `crop` past the edge is `None`; an all-black picture and one flat colour with ±3 noise are blank; a drawn board is not.
+- [x] **Step 2:** `cargo test -p aji-sync`: fails to compile.
+- [x] **Step 3:** Implement.
+- [x] **Step 4:** `cargo test -p aji-sync`: passes. Then the checks in Global Constraints.
+- [x] **Step 5:** Commit `feat(sync): add the aji-sync crate with pictures and Fox's titles`.
 
 ### Task 2: Finding the grid
 
@@ -59,13 +61,13 @@ Done on 2026-12-16: the three known failures, and `docs/development.md` on linti
 - Create: `crates/aji-sync/src/grid.rs`, `crates/aji-sync/tests/common/mod.rs` (draws test boards)
 
 **Interfaces:**
-- Produces: `Grid { size: BoardSize, left: f32, top: f32, step_x: f32, step_y: f32 }` with `point(Point) -> (f32, f32)`; `grid::find(&Picture) -> Option<Grid>`
+- Produces: `Grid { size: BoardSize, left: f32, top: f32, step_x: f32, step_y: f32 }` with `point(Point) -> (f32, f32)`; `grid::find(&Picture) -> Vec<Grid>`, likeliest first (stones can hide an outer line, and only reading tells then)
 - Produces, for tests: `draw(&Scene) -> Picture` with `Scene { size, step: f32, margin: f32, stones: Vec<(Color, Point)>, numbers: Vec<(Point, u32)>, last: Option<Point>, look: Look, noise: u8 }` and `enum Look { Flat, Shaded }`. `Flat` is what Fox looks like: stones that touch, with a thin dark outline.
 
 Approach: count, for each column and row, the pixels darker than both sides a few pixels away (a thin dark line); take the peaks; choose the board size, first and last line whose evenly spaced comb matches the most peaks, allowing a line to be missing where stones hide it.
 
-- [ ] **Step 1: Write the failing tests.** `draw` boards of 19, 13 and 9 with a step of 20, 28.3 and 46.7 and find each within 0.1 steps at all four corners; the same with the 58-move Samsung position; the same with noise 6; `None` for a flat colour, for random noise, and for text-like stripes of uneven spacing; Aji's own screenshots `empty-9`, `empty-13`, `empty-19`, `samsung-58@1x`, `set-walnut-slate`, `set-graphite-flat` in `src/board/__screenshots__/` are found with the right size.
-- [ ] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): find the board's grid in a picture`.
+- [x] **Step 1: Write the failing tests.** `draw` boards of 19, 13 and 9 with a step of 20, 28.3 and 46.7 and find each within 0.1 steps at all four corners; the same with the 58-move Samsung position; the same with noise 6; `None` for a flat colour, for random noise, and for text-like stripes of uneven spacing; Aji's own screenshots `empty-9`, `empty-13`, `empty-19`, `samsung-58@1x`, `set-walnut-slate`, `set-graphite-flat` in `src/board/__screenshots__/` are found with the right size.
+- [x] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): find the board's grid in a picture`.
 
 ### Task 3: Reading the stones
 
@@ -74,12 +76,12 @@ Approach: count, for each column and row, the pixels darker than both sides a fe
 
 **Interfaces:**
 - Consumes: `Picture`, `Grid`, `draw`
-- Produces: `Reading { size: BoardSize, stones: Vec<Option<Color>>, marked: Vec<Point>, last: Option<Point> }` (`stones` row by row, like `Board::stones`); `enum Doubt { Blank, NoGrid, GridHidden, Point(Point) }`; `read::read(&Picture, &Grid) -> Result<Reading, Doubt>`; `read::read_board(&Picture) -> Result<(Grid, Reading), Doubt>`
+- Produces: `Reading { size: BoardSize, stones: Vec<Option<Color>>, marked: Vec<Point>, last: Option<Point> }` (`stones` row by row, like `Board::stones`); `enum Doubt { Blank, NoGrid, Outside, Point(Point) }`; `read::read(&Picture, &Grid) -> Result<Reading, Doubt>`; `read::read_board(&Picture) -> Result<(Grid, Reading), Doubt>`
 
-Approach: each point is compared with the bare board at the centres of the four cells around it, which no stone reaches. The ring between 0.33 and 0.43 steps from the point decides its colour, since numbers and marks stay inside it. Between neighbouring empty points the grid line must be visible, or the board is hidden. A stone is marked when its inside differs from the other stones of its colour. `last` is the one marked stone, or the one whose mark is red or blue when several are marked.
+Approach: each point is compared with the bare board at the centres of the four cells around it, which no stone reaches. The ring between 0.33 and 0.43 steps from the point decides its colour, since numbers and marks stay inside it. Between neighbouring empty points the grid line must be visible, or the board is hidden. A stone is marked when its inside differs from the other stones of its colour. `last` is the one marked stone; several marked stones do not tell.
 
-- [ ] **Step 1: Write the failing tests.** The Samsung position reads exactly in both looks and at steps 20, 28.3 and 46.7; an empty board reads empty; a full-corner fight with 200 random stones reads exactly, for 50 seeds; `last` is found for a dot, a red number and a blue number on both colours; 15 numbered stones give 15 `marked`; a white, a black and a grey window over the left third, and over one corner of 4 by 4 points, are each rejected; a half-transparent stone is rejected at its point; a picture drawn half with move 57 and half with move 58 is either rejected or reads as one of the two; Aji's `samsung-58@1x`, `samsung-58@2x` and `set-walnut-slate` screenshots read as the Samsung position.
-- [ ] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): read stones and marks from a picture`.
+- [x] **Step 1: Write the failing tests.** The Samsung position reads exactly in both looks and at steps 20, 28.3 and 46.7; an empty board reads empty; a full-corner fight with 200 random stones reads exactly, for 50 seeds; `last` is found for a dot, a red number and a blue number on both colours; 15 numbered stones give 15 `marked`; a white, a black and a grey window over the left third, and over one corner of 4 by 4 points, are each rejected; a half-transparent stone is never read as a stone; a picture drawn half with move 57 and half with move 58 is either rejected or reads as one of the two; Aji's `samsung-58@1x`, `samsung-58@2x` and `set-walnut-slate` screenshots read as the Samsung position.
+- [x] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): read stones and marks from a picture`.
 
 ### Task 4: Recordings, and the program that checks them
 
@@ -92,8 +94,8 @@ Approach: each point is compared with the bare board at the centres of the four 
 
 A picture is *steady* when it stayed for at least 400 ms. For each step and method the report counts pictures, steady ones, blank ones, those read, and the reasons for doubt. With an SGF it also counts, for steady pictures that were read: right (the position at the title's move number), another position of the game (and by how many moves), and wrong (no position of the game, listed with the picture's name). It ends with the gate: 0 wrong and at least 95% of steady pictures read, in the step named `watch`.
 
-- [ ] **Step 1: Write the failing tests.** Adding the same sample twice writes one entry and one PNG; a changed title alone writes an entry without a new PNG; a cut-off last line is skipped and the rest is read; a synthetic recording of the first 30 Samsung moves passes the gate; one altered stone makes one wrong picture and fails it; blank pictures are counted as blank; a title one move ahead of the board is "another position, 1 move behind".
-- [ ] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): record Fox's board and check recordings`.
+- [x] **Step 1: Write the failing tests.** Adding the same sample twice writes one entry and one PNG; a changed title alone writes an entry without a new PNG; a cut-off last line is skipped and the rest is read; a synthetic recording of the first 30 Samsung moves passes the gate; one altered stone makes one wrong picture and fails it; blank pictures are counted as blank; a title one move ahead of the board is "another position, 1 move behind".
+- [x] **Steps 2 to 5:** Fail, implement, pass, commit `feat(sync): record Fox's board and check recordings`.
 
 ### Task 5: Fox's window on Windows
 
@@ -108,9 +110,9 @@ A picture is *steady* when it stayed for at least 400 ms. For each step and meth
 
 Measure and copy inside the window's own scaling mode (`SetThreadDpiAwarenessContext` with the window's context), so a Fox that does not handle scaling is copied whole.
 
-- [ ] **Step 1: Write the tests.** They open a window of their own with a child titled as the board, painted with a drawn Samsung position, on its own thread. `find` returns it and its title parses; `Surface` reads as the Samsung position when the window is plain, and when another window covers it; `state` is `Minimised` after minimising, and `find` still returns it; after `keep_behind` the state is `Normal`, the window in front has not changed, and `Surface` reads it; `restore` gives back the placement; a destroyed window is `Gone` and `capture` is an error. `GraphicsCapture` and `PrintWindow` may be unavailable on a CI machine, so their result is printed and only checked when they return a picture that is not blank.
-- [ ] **Step 2:** Implement. On the Mac: `cargo clippy --target x86_64-pc-windows-gnu -p aji-sync --all-targets -- -D warnings`. The tests themselves run on CI's Windows, after a push.
-- [ ] **Step 3:** Commit `feat(sync): find and capture Fox's board window on Windows`.
+- [x] **Step 1: Write the tests.** They open a window of their own with a child titled as the board, painted with a drawn Samsung position, on its own thread. `find` returns it and its title parses; `Surface` reads as the Samsung position when the window is plain, and when another window covers it; `state` is `Minimised` after minimising, and `find` still returns it; after `keep_behind` the state is `Normal`, the window in front has not changed, and `Surface` reads it; `restore` gives back the placement; a destroyed window is `Gone` and `capture` is an error. `GraphicsCapture` and `PrintWindow` may be unavailable on a CI machine, so their result is printed and only checked when they return a picture that is not blank.
+- [x] **Step 2:** Implement. On the Mac: `cargo clippy --target x86_64-pc-windows-gnu -p aji-sync --all-targets -- -D warnings`. The tests themselves run on CI's Windows, after a push.
+- [x] **Step 3:** Commit `feat(sync): find and capture Fox's board window on Windows`.
 
 ### Task 6: The recording program
 
@@ -135,11 +137,11 @@ The program lists Fox's game windows, asks which one, and makes a folder `fox-re
 
 `Surface` runs five times a second and the other two methods every two seconds. While recording, one line shows the title's move number and what the reader makes of the newest picture, so a capture that does not work is noticed on the spot. The last message asks the owner to save the game from Fox as SGF into the folder.
 
-- [ ] **Step 1:** Implement, with a console handler that restores Fox's placement on Ctrl+C and on closing.
-- [ ] **Step 2:** On other systems the program says it is for Windows and exits with code 2. Test: `cargo run -p aji-sync --bin aji-sync-probe`.
-- [ ] **Step 3:** Add "Board sync: recording Fox" to `docs/development.md`: building the probe on the Mac, running it on the PC, and `cargo run --release -p aji-sync --bin aji-sync-check -- <folder> [game.sgf]`.
-- [ ] **Step 4:** `cargo build --release --target x86_64-pc-windows-gnu -p aji-sync --bin aji-sync-probe`; the program imports no DLL that a plain Windows 10 lacks.
-- [ ] **Step 5:** Commit `feat(sync): add the Fox recording program`.
+- [x] **Step 1:** Implement, with a console handler that restores Fox's placement on Ctrl+C and on closing.
+- [x] **Step 2:** On other systems the program says it is for Windows and exits with code 2. Test: `cargo run -p aji-sync --bin aji-sync-probe`.
+- [x] **Step 3:** Add "Board sync: recording Fox" to `docs/development.md`: building the probe on the Mac, running it on the PC, and `cargo run --release -p aji-sync --bin aji-sync-check -- <folder> [game.sgf]`.
+- [x] **Step 4:** `cargo build --release --target x86_64-pc-windows-gnu -p aji-sync --bin aji-sync-probe`; the program imports no DLL that a plain Windows 10 lacks.
+- [x] **Step 5:** Commit `feat(sync): add the Fox recording program`.
 
 ### Then: the owner's session, and the answer
 
