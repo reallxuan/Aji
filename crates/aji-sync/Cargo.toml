@@ -1,0 +1,16 @@
+[package]
+name = "aji-sync"
+description = "Reads the board of a Go client's window, for Aji's read-only board sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# No dependency here may compile C: the crate is checked and built for Windows on a Mac (board
+# sync design, section 1).
+[dependencies]
+aji-core = { path = "../aji-core" }
+png = "0.18"
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -129,6 +129,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "aji-sync"
+version = "0.1.0"
+dependencies = [
+ "aji-core",
+ "png",
+ "tempfile",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
