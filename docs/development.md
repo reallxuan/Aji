@@ -128,6 +128,44 @@ cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warn
 This compiles the tests and does not run them. Releases are still built on Windows, for
 `x86_64-pc-windows-msvc`.
 
+## Running Windows code in a VM on the Mac
+
+A Windows 11 virtual machine on the Mac runs the Windows-only tests and programs without a PC. It
+cannot stand in for the PC on graphics: KataGo's GPU backends and the final board sync acceptance
+still need real hardware.
+
+The VM uses [UTM](https://mac.getutm.app/) (`brew install --cask utm`) with Microsoft's own
+Windows 11 for Arm ISO, not a third-party "lite" build. Give it UEFI, a TPM, 8 GB of memory and
+the UTM guest tools, which add the drivers and let the Mac reach into the guest. Windows on Arm
+runs the `x86_64-pc-windows-gnu` builds from "Checking Windows code from a Mac" through its own
+emulation. The examples below call the VM `Windows 11 (Aji)`.
+
+Copy a program in, and run a command as the system account:
+
+```sh
+utmctl file push "Windows 11 (Aji)" 'C:\Aji\program.exe' < program.exe
+utmctl exec "Windows 11 (Aji)" --cmd cmd.exe /c "type C:\Aji\program.log"
+```
+
+Those commands run without a desktop. A test that opens windows, such as
+`crates/aji-sync/tests/windows_access.rs`, has to run in the signed-in user's session. Build it
+with `cargo test --no-run --release --target x86_64-pc-windows-gnu -p aji-sync --test
+windows_access`, which prints where the `.exe` is. Copy it in with a `.cmd` file that runs it and
+writes its output to a log, then start the `.cmd` file as a scheduled task of that user and read
+the log once it ends:
+
+```powershell
+$run = New-ScheduledTaskAction -Execute 'C:\Aji\run-test.cmd'
+$user = New-ScheduledTaskPrincipal -UserId '<user>' -LogonType Interactive
+Register-ScheduledTask -TaskName AjiWindowTest -Action $run -Principal $user -Force
+Start-ScheduledTask -TaskName AjiWindowTest
+```
+
+Before trying Fox, set Windows' language for non-Unicode programs to Chinese (Simplified)
+(`Set-WinSystemLocale zh-CN`, then restart). If Fox keeps its window titles in the Chinese code
+page rather than in Unicode, which has not been checked, an English Windows turns them into
+nonsense, and the titles carry the move number and the game's state.
+
 ## Install folders and `installed.json`
 
 Installs live in the app local data directory:
