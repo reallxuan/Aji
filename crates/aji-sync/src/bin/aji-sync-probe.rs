@@ -39,7 +39,7 @@ mod windows_only {
 
     use aji_sync::read_board;
     use aji_sync::recording::{Method, Recorder, Sample, WindowState};
-    use aji_sync::title::{self, FoxTitle, GameState};
+    use aji_sync::title::{self, FoxTitle};
     use aji_sync::windows::{Capturer, FOX, GameWindow, Placement, find};
     use windows::Win32::System::Console::{
         CONSOLE_MODE, ENABLE_EXTENDED_FLAGS, ENABLE_QUICK_EDIT_MODE, GetConsoleMode, GetStdHandle,
@@ -68,7 +68,7 @@ mod windows_only {
     const STEPS: [Step; 8] = [
         Step {
             name: "watch",
-            text: "Watch the game as you usually do, for about 15 minutes.\nLeave Fox where you can see it.",
+            text: "Watch or play the game as you usually do, for about 15 minutes.\nLeave Fox where you can see it.",
             until: Until::Enter,
         },
         Step {
@@ -166,7 +166,7 @@ mod windows_only {
         println!("Aji: recording Fox's board\n");
         println!("This program looks at the Fox window and saves pictures of its board, and the");
         println!("window's title, to a folder beside itself. It sends nothing anywhere and never");
-        println!("plays a move. Keep the recording private: it shows other people's games.\n");
+        println!("plays a move. Keep the recording private: it shows the game.\n");
         let window = choose(lines)?;
 
         let since = SystemTime::now()
@@ -207,7 +207,7 @@ mod windows_only {
         let length = session.begun.elapsed().as_millis() as u64;
         session.recorder.finish(length).map_err(|e| e.to_string())?;
 
-        println!("\nDone. One last thing: if Fox lets you, save the game you watched first as an");
+        println!("\nDone. One last thing: if Fox lets you, save the game first as an");
         println!("SGF file into this folder, then copy the whole folder to the Mac:");
         println!("{}", folder.display());
         Ok(())
@@ -230,16 +230,13 @@ mod windows_only {
         loop {
             let found = find(&FOX);
             if found.is_empty() {
-                println!(
-                    "No game window of Fox is open. Open a live game in Fox, then press Enter."
-                );
+                println!("No game window of Fox is open. Open a game in Fox, then press Enter.");
             } else {
                 println!("Games open in Fox:");
                 for (i, window) in found.iter().enumerate() {
                     println!("  {}  {}", i + 1, window.title());
                 }
                 println!("Type the number of the one to record and press Enter.");
-                println!("Choose a game you watch, not one you play.");
             }
             let answer = lines.recv().map_err(|e| e.to_string())?;
             let Some(&window) = answer
@@ -250,17 +247,6 @@ mod windows_only {
             else {
                 continue;
             };
-            let playing = matches!(
-                title::parse(&window.title()),
-                Some(FoxTitle::Room {
-                    state: GameState::Playing,
-                    ..
-                })
-            );
-            if playing {
-                println!("You are playing in that window. Please choose a game you watch.\n");
-                continue;
-            }
             return Ok(window);
         }
     }

@@ -141,7 +141,7 @@ The program lists Fox's game windows, asks which one, and makes a folder `fox-re
 
 | Name | What it asks | Ends |
 |---|---|---|
-| `watch` | Watch a live game as usual | Enter, about 15 minutes |
+| `watch` | Watch or play a game as usual | Enter, about 15 minutes |
 | `covered` | Cover Fox completely with another window, for at least two moves | Enter |
 | `minimised` | Minimise Fox, for at least two moves | Enter |
 | `behind` | Nothing. The program brings Fox back behind the other windows | 30 s |

@@ -424,11 +424,11 @@ enough ([design](superpowers/specs/2026-12-16-board-sync-design.md), section 8).
 2. Copy `target/x86_64-pc-windows-gnu/release/aji-sync-probe.exe` to a folder of its own on the
    Windows machine. It is not signed, so SmartScreen asks once: choose "More info", then "Run
    anyway".
-3. Open a live game in Fox as a spectator, start the program, and follow its eight steps, about 30
-   minutes. A step can be skipped with `s`. Fox may get a yellow border: one of the three ways to
-   take pictures causes it.
-4. If Fox allows it, save the watched game as SGF into the new `fox-recording-…` folder. Copy that
-   folder to the Mac.
+3. Open a game in Fox, as a spectator or one you are playing, start the program, and follow its
+   eight steps, about 30 minutes. A step can be skipped with `s`. Fox may get a yellow border: one of
+   the three ways to take pictures causes it.
+4. If Fox allows it, save the game as SGF into the new `fox-recording-…` folder. Copy that folder to
+   the Mac.
 5. Check it:
 
    ```sh
@@ -438,7 +438,7 @@ enough ([design](superpowers/specs/2026-12-16-board-sync-design.md), section 8).
    `--timeline` lists every change, which shows what Fox's title does while looking back or trying
    moves.
 
-A recording shows other people's games. Keep it out of git and off the internet.
+A recording shows a game, which may be someone else's. Keep it out of git and off the internet.
 
 ## SGF fixtures
 

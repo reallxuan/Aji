@@ -6,7 +6,7 @@
 pub enum GameState {
     /// 观战中: other people play.
     Watching,
-    /// 对弈中: the user plays. Aji never syncs such a game.
+    /// 对弈中: the owner plays. Synced like a watched game.
     Playing,
     /// 对局结束.
     Over,

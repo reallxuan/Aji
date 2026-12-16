@@ -1,7 +1,7 @@
-# Board sync from Fox, for watching games: design
+# Board sync from Fox: design
 
 - Date: 2026-12-16
-- Status: Approved by the owner on 2026-12-16
+- Status: Approved by the owner on 2026-12-16; amended on 2026-12-17 to sync the owner's own game too
 - Placement: charter 7.8 "Board sync", brought forward from Phase 6 at the owner's request
   (2026-12-16). It also builds M1 of [the live games plan](../plans/2026-12-04-live-games.md)
   ("Follow a game"), which board sync needs.
@@ -11,8 +11,9 @@
 ## Why
 
 The owner watches other people's games in the Fox (野狐) client on a Windows PC and wants Aji to
-analyse them as they are played. **[Decided]** Aji can open a game, but nothing in it adds moves that
-arrive from outside: a live Yike game opens once, as a snapshot.
+analyse them as they are played. **[Decided]** The owner also asked on 2026-12-17 to sync the
+owner's own game the same way. Aji can open a game, but nothing in it adds moves that arrive from
+outside: a live Yike game opens once, as a snapshot.
 
 Development happens on a Mac. The PC (RTX 5070) is where the Fox client runs and where sync is
 tested. The design therefore keeps everything except the window access itself buildable and testable
@@ -28,11 +29,12 @@ on the Mac.
 4. Aji never shows a position it is not sure of. When it cannot read the board it says so and keeps
    the last good position. **[Proposed]**
 5. Live Yike games follow the same way, through the same code. **[Proposed]**
+6. The owner's own game in Fox syncs the same way as a watched game, read-only.
+   **[Decided 2026-12-17]**
 
 ## Non-goals
 
 - Placing moves in Fox, or sending it any click or key. The charter rules this out. **[Decided]**
-- Syncing the owner's own game against a real opponent. See section 9.
 - Reading Fox's network traffic, memory or files.
 - Tygem, Sina, dragging a frame around any board, and capture on macOS and Linux. The reader finds
   the grid itself, so these stay cheap to add later.
@@ -191,6 +193,9 @@ tracker compares it with the game so far, using Aji's own rules for captures. Th
 | The title says the game is over | Adds any last move, writes the result if the title gives it, and ends the follow |
 | The title cannot be read | Adds only a single move that fits. Anything else waits |
 
+The state in the title makes no difference: 观战中 (watching) and 对弈中 (playing, the owner's own
+game) are followed by these rules. A game whose title changes between the two keeps syncing.
+
 Fox can probably also number every stone of the real game. Then the numbers do not mark a variation,
 and the rule above must not stop sync for good **[To verify]**.
 
@@ -296,7 +301,7 @@ Charter risk R6 asks for a small experiment before board sync is built. A small 
 `aji-sync-probe`, records one Fox game window. It tells the owner what to do, step by step, and takes
 about 30 minutes:
 
-1. Watch a live game for about 15 minutes.
+1. Watch a live game, or play the owner's own game, for about 15 minutes.
 2. Cover the window completely for a few moves, then minimise it. The probe itself then tries "behind other windows" and "off the
    screen", and puts the window back.
 3. Look back some moves, try out a few moves or open a variation, and return to the live game.
@@ -306,8 +311,8 @@ It saves each changed picture from every method, the titles and the window state
 PC. The owner copies that folder to the Mac. The first method records only the board; the other two
 can include names and chat, so the folder stays private.
 
-**Checking without labelling by hand.** The owner also saves the watched game from Fox as an SGF file.
-Replaying it gives the true position behind every picture. If Fox cannot save a watched game
+**Checking without labelling by hand.** The owner also saves the game from Fox as an SGF file.
+Replaying it gives the true position behind every picture. If Fox cannot save the game
 **[To verify]**, pictures are checked by eye.
 
 **Building it.** The probe is built on the Mac with the free `mingw-w64` linker from Homebrew and the
@@ -320,15 +325,16 @@ the whole workspace as Windows code.
 | Reads well on some boards only | Build it for those, and say which |
 | Wrong positions get through | Stop, and come back to the owner with what failed |
 | No method reads a fully covered window correctly | Stop, and come back to the owner |
-| The title carries no move number or state | Come back to the owner: section 4 and the own-game check in section 9 depend on it |
+| The title carries no move number or state | Come back to the owner: section 4 depends on it |
 | Minimised fails but "behind other windows" works | Use step 2 of section 6 |
 | Both fail | Use step 3 of section 6 |
 
 ### 9. Fair play and Fox's terms
 
-- Live analysis during a game against a real person is cheating, and sync is for watching. Aji refuses
-  to sync a window whose title says 对弈中 (playing), and stops if the title changes to that. The first
-  use says why. **[Proposed]**
+- The owner asked on 2026-12-17 to sync the owner's own game as well as watched games. Aji accepts a
+  window whose title says 对弈中 (playing), follows it like a watched game, and stays read-only: it
+  never places a move in Fox or sends it a click or key. The owner knows live analysis against a real
+  person may breach fair-play rules. **[Decided 2026-12-17]**
 - The live games plan notes that Fox's user agreement (7.2(4), 7.2(6)) bans unauthorised third-party
   tools, and making or distributing them. Sync reads only the screen and the window title and leaves
   Fox's client and network alone, but the clause is broad and may still cover it. That concerns the
@@ -382,7 +388,7 @@ More may appear once the tests compile.
 - Minimising Fox does what section 6 promises for the method found.
 - Looking back and trying moves in Fox adds nothing to Aji's game.
 - The owner explores a variation while moves arrive, and loses nothing.
-- Aji refuses to sync a game the owner is playing.
+- Aji syncs a game the owner is playing as it does a watched game, read-only.
 - Stopping leaves an ordinary game that asks to be saved, saves, and reopens.
 
 ## Tests
@@ -391,7 +397,8 @@ More may appear once the tests compile.
   marks, covered areas and noise. The real recordings stay on the owner's machines, and a local-only
   test runs over them when an environment variable names the folder.
 - **Titles:** the forms in "How LizzieYzy does it", checked against the probe's own log, and titles
-  that cannot be read.
+  that cannot be read. A title that says 对弈中 is accepted like one that says 观战中, and a title
+  that changes to 对弈中 does not stop the follow.
 - **Tracker:** each row of section 4's table, captures, ko, a title that changes before its stone, and
   a random game replayed with dropped samples. A steady covered board whose title number rises must
   add nothing.
