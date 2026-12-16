@@ -134,6 +134,8 @@ version = "0.1.0"
 dependencies = [
  "aji-core",
  "png",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

@@ -4,9 +4,11 @@
 //! knows nothing about Tauri, and everything except the window access itself runs on any OS. See
 //! `docs/superpowers/specs/2026-12-16-board-sync-design.md`.
 
+pub mod check;
 pub mod grid;
 pub mod picture;
 pub mod read;
+pub mod recording;
 pub mod title;
 
 pub use grid::Grid;
