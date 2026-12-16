@@ -369,16 +369,18 @@ fn until_final(fake: &Fake, id: &str) -> Vec<Value> {
 fn synthetic_fake_answers_any_position_deterministically() {
     let mut fake = Fake::spawn("synthetic");
     let moves = r#"[["B","K10"],["W","C3"]]"#;
-    fake.send(&anywhere("s1", moves, 100, Some(0.01)));
+    // A second of search at the fake's 2000 visits a second, so that a report falls before the
+    // final even where a 10 ms sleep oversleeps many times over, as on CI's macOS runners.
+    fake.send(&anywhere("s1", moves, 2000, Some(0.01)));
     let first = until_final(&fake, "s1");
     assert!(first.len() > 1, "reports before the final: {first:?}");
     let fin = first.last().unwrap();
-    assert_eq!(fin["rootInfo"]["visits"], 100);
+    assert_eq!(fin["rootInfo"]["visits"], 2000);
     assert_eq!(fin["moveInfos"].as_array().unwrap().len(), 3);
     assert_eq!(fin["ownership"].as_array().unwrap().len(), 361);
     assert_eq!(fin["turnNumber"], 2);
 
-    fake.send(&anywhere("s2", moves, 100, None));
+    fake.send(&anywhere("s2", moves, 2000, None));
     let again = until_final(&fake, "s2");
     assert_eq!(again.len(), 1, "no reports without an interval");
     assert_eq!(again[0]["rootInfo"]["winrate"], fin["rootInfo"]["winrate"]);
