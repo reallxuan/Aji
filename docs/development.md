@@ -371,6 +371,37 @@ Options:
 
 The program keeps no cache: it uses a temporary folder that it removes at the end.
 
+## Board sync: recording Fox
+
+`aji-sync-probe` records what Aji would see of a game in the Fox client on Windows, and
+`aji-sync-check` reads the recording on any system and says whether the board reader is good
+enough ([design](superpowers/specs/2026-12-16-board-sync-design.md), section 8).
+
+1. Build the program on the Mac, after the setup in "Checking Windows code from a Mac":
+
+   ```sh
+   cargo build --release --target x86_64-pc-windows-gnu -p aji-sync --bin aji-sync-probe
+   ```
+
+2. Copy `target/x86_64-pc-windows-gnu/release/aji-sync-probe.exe` to a folder of its own on the
+   Windows machine. It is not signed, so SmartScreen asks once: choose "More info", then "Run
+   anyway".
+3. Open a live game in Fox as a spectator, start the program, and follow its eight steps, about 30
+   minutes. A step can be skipped with `s`. Fox may get a yellow border: one of the three ways to
+   take pictures causes it.
+4. If Fox allows it, save the watched game as SGF into the new `fox-recording-…` folder. Copy that
+   folder to the Mac.
+5. Check it:
+
+   ```sh
+   cargo run --release -p aji-sync --bin aji-sync-check -- <folder>
+   ```
+
+   `--timeline` lists every change, which shows what Fox's title does while looking back or trying
+   moves.
+
+A recording shows other people's games. Keep it out of git and off the internet.
+
 ## SGF fixtures
 
 `crates/aji-core/tests/fixtures/sgf/` holds the game records the SGF tests read. `SOURCES.md` there says where each file comes from. Five are public-domain Samsung Cup finals; the rest are written by `make.py` from one of them:

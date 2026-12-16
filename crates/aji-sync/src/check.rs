@@ -345,7 +345,12 @@ impl fmt::Display for Report {
         }
         writeln!(f)?;
         for method in Method::ALL {
+            let watched = self
+                .lines
+                .iter()
+                .any(|l| l.step == WATCH && l.method == method);
             let verdict = match (self.passes(method), self.compared) {
+                _ if !watched => "not recorded while watching",
                 (true, true) => "passes",
                 (true, false) => "reads well; give the game's SGF to check it is right",
                 (false, _) => "does not pass",

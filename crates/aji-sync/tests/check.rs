@@ -75,6 +75,9 @@ fn a_game_read_right_passes() {
     assert_eq!((counts.steady, counts.read, counts.right), (30, 30, 30));
     assert!(report.passes(Method::Surface), "{report}");
     assert!(!report.passes(Method::PrintWindow));
+    let text = report.to_string();
+    assert!(text.contains("surface: passes"), "{text}");
+    assert!(text.contains("print-window: not recorded"), "{text}");
 }
 
 #[test]

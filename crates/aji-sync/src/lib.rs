@@ -10,6 +10,8 @@ pub mod picture;
 pub mod read;
 pub mod recording;
 pub mod title;
+#[cfg(windows)]
+pub mod windows;
 
 pub use grid::Grid;
 pub use picture::Picture;
