@@ -110,6 +110,24 @@ into one folder you own. Copy that release's `analysis_example.cfg` into the sam
 A launch from a folder whose path has Chinese characters or spaces is tested in CI against a fake
 KataGo. Real KataGo on Windows is checked in the Phase 1 acceptance (M8).
 
+## Checking Windows code from a Mac
+
+CI tests Aji on Windows, but a Mac can find most compile errors and lints first. Set it up once:
+
+```sh
+brew install mingw-w64
+rustup target add x86_64-pc-windows-gnu
+```
+
+Then lint the whole workspace, tests included, as Windows code:
+
+```sh
+cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings
+```
+
+This compiles the tests and does not run them. Releases are still built on Windows, for
+`x86_64-pc-windows-msvc`.
+
 ## Install folders and `installed.json`
 
 Installs live in the app local data directory:
