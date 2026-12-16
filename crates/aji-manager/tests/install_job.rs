@@ -752,6 +752,9 @@ async fn recorded_files_that_went_missing_are_installed_again() {
     });
     let job = w.install_with(OPENCL, NET, &[LICENCE_HASH]).await;
     assert_eq!(job.outcome, Some(JobOutcome::Installed), "{job:?}");
+    // The job starts the engine it installed, and Windows refuses to delete a running program.
+    w.engine_runs().await;
+    w.engine.stop().await.unwrap();
     std::fs::remove_file(w.root.engine_dir(OPENCL).join(common::fake::EXE)).unwrap();
     std::fs::remove_file(w.root.runtime_dir(RT).join("x.dll")).unwrap();
     let network = w.root.network_file("net.bin.gz");

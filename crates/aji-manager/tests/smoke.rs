@@ -61,11 +61,8 @@ async fn a_silent_engine_times_out() {
     // KataGo is gone by the time the test query returns: on Windows a running KataGo would
     // keep its folder locked for the installer's next step.
     let pid = fake_pid(dir.path());
-    #[cfg(unix)]
     assert!(
         !common::fake::alive(pid),
         "KataGo {pid} outlived the test query"
     );
-    #[cfg(not(unix))]
-    let _ = pid;
 }

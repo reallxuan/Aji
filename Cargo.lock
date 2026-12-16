@@ -108,6 +108,7 @@ dependencies = [
  "tokio-util",
  "ts-rs",
  "windows",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
@@ -125,6 +126,18 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tokio",
+]
+
+[[package]]
+name = "aji-sync"
+version = "0.1.0"
+dependencies = [
+ "aji-core",
+ "png",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "windows",
 ]
 
 [[package]]

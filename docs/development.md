@@ -110,6 +110,62 @@ into one folder you own. Copy that release's `analysis_example.cfg` into the sam
 A launch from a folder whose path has Chinese characters or spaces is tested in CI against a fake
 KataGo. Real KataGo on Windows is checked in the Phase 1 acceptance (M8).
 
+## Checking Windows code from a Mac
+
+CI tests Aji on Windows, but a Mac can find most compile errors and lints first. Set it up once:
+
+```sh
+brew install mingw-w64
+rustup target add x86_64-pc-windows-gnu
+```
+
+Then lint the whole workspace, tests included, as Windows code:
+
+```sh
+cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings
+```
+
+This compiles the tests and does not run them. Releases are still built on Windows, for
+`x86_64-pc-windows-msvc`.
+
+## Running Windows code in a VM on the Mac
+
+A Windows 11 virtual machine on the Mac runs the Windows-only tests and programs without a PC. It
+cannot stand in for the PC on graphics: KataGo's GPU backends and the final board sync acceptance
+still need real hardware.
+
+The VM uses [UTM](https://mac.getutm.app/) (`brew install --cask utm`) with Microsoft's own
+Windows 11 for Arm ISO, not a third-party "lite" build. Give it UEFI, a TPM, 8 GB of memory and
+the UTM guest tools, which add the drivers and let the Mac reach into the guest. Windows on Arm
+runs the `x86_64-pc-windows-gnu` builds from "Checking Windows code from a Mac" through its own
+emulation. The examples below call the VM `Windows 11 (Aji)`.
+
+Copy a program in, and run a command as the system account:
+
+```sh
+utmctl file push "Windows 11 (Aji)" 'C:\Aji\program.exe' < program.exe
+utmctl exec "Windows 11 (Aji)" --cmd cmd.exe /c "type C:\Aji\program.log"
+```
+
+Those commands run without a desktop. A test that opens windows, such as
+`crates/aji-sync/tests/windows_access.rs`, has to run in the signed-in user's session. Build it
+with `cargo test --no-run --release --target x86_64-pc-windows-gnu -p aji-sync --test
+windows_access`, which prints where the `.exe` is. Copy it in with a `.cmd` file that runs it and
+writes its output to a log, then start the `.cmd` file as a scheduled task of that user and read
+the log once it ends:
+
+```powershell
+$run = New-ScheduledTaskAction -Execute 'C:\Aji\run-test.cmd'
+$user = New-ScheduledTaskPrincipal -UserId '<user>' -LogonType Interactive
+Register-ScheduledTask -TaskName AjiWindowTest -Action $run -Principal $user -Force
+Start-ScheduledTask -TaskName AjiWindowTest
+```
+
+Before trying Fox, set Windows' language for non-Unicode programs to Chinese (Simplified)
+(`Set-WinSystemLocale zh-CN`, then restart). If Fox keeps its window titles in the Chinese code
+page rather than in Unicode, which has not been checked, an English Windows turns them into
+nonsense, and the titles carry the move number and the game's state.
+
 ## Install folders and `installed.json`
 
 Installs live in the app local data directory:
@@ -352,6 +408,37 @@ Options:
   PC's recommendation can be checked on another machine. Give at most one of the two options.
 
 The program keeps no cache: it uses a temporary folder that it removes at the end.
+
+## Board sync: recording Fox
+
+`aji-sync-probe` records what Aji would see of a game in the Fox client on Windows, and
+`aji-sync-check` reads the recording on any system and says whether the board reader is good
+enough ([design](superpowers/specs/2026-12-16-board-sync-design.md), section 8).
+
+1. Build the program on the Mac, after the setup in "Checking Windows code from a Mac":
+
+   ```sh
+   cargo build --release --target x86_64-pc-windows-gnu -p aji-sync --bin aji-sync-probe
+   ```
+
+2. Copy `target/x86_64-pc-windows-gnu/release/aji-sync-probe.exe` to a folder of its own on the
+   Windows machine. It is not signed, so SmartScreen asks once: choose "More info", then "Run
+   anyway".
+3. Open a game in Fox, as a spectator or one you are playing, start the program, and follow its
+   eight steps, about 30 minutes. A step can be skipped with `s`. Fox may get a yellow border: one of
+   the three ways to take pictures causes it.
+4. If Fox allows it, save the game as SGF into the new `fox-recording-…` folder. Copy that folder to
+   the Mac.
+5. Check it:
+
+   ```sh
+   cargo run --release -p aji-sync --bin aji-sync-check -- <folder>
+   ```
+
+   `--timeline` lists every change, which shows what Fox's title does while looking back or trying
+   moves.
+
+A recording shows a game, which may be someone else's. Keep it out of git and off the internet.
 
 ## SGF fixtures
 
