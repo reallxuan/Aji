@@ -1,7 +1,7 @@
 # Following a live game: design
 
 - Date: 2026-12-17
-- Status: Proposed, for the owner's review.
+- Status: Approved by the owner on 2026-12-17, with its [Proposed] items.
 - Placement: step S2 of [board sync](2026-12-16-board-sync-design.md) (on `feat/board-sync`), and the
   following half of M1 in [the live games plan](../plans/2026-12-04-live-games.md). Fox board sync
   (S3) plugs a second source into what this builds.
