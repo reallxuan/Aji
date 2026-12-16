@@ -55,6 +55,8 @@ export function makeSnapshot(over: Partial<GameSnapshot> = {}): GameSnapshot {
     captures: [0, 0],
     positionKey: '00000000000000aa',
     hasMoves: false,
+    sourceTip: null,
+    unseen: 0,
     ...over,
   };
 }

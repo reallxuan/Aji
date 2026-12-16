@@ -107,6 +107,11 @@ impl History {
         Some(entry)
     }
 
+    /// The id handed to the newest entry, 0 before any.
+    pub fn newest_id(&self) -> u64 {
+        self.next_id
+    }
+
     pub fn can_undo(&self) -> bool {
         self.applied > 0
     }

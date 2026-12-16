@@ -53,4 +53,13 @@ positionKey: PositionKey | null,
 /**
  * The game holds a move or a setup stone, so it can be saved.
  */
-hasMoves: boolean, gameRevision: number, };
+hasMoves: boolean, 
+/**
+ * The last move from the followed source (the root while it has none); `null` when the
+ * game is not followed.
+ */
+sourceTip: number | null, 
+/**
+ * Source moves that arrived while the owner was away from the source tip.
+ */
+unseen: number, gameRevision: number, };

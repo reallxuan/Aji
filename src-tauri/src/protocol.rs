@@ -587,7 +587,8 @@ pub struct TreeNode {
     pub parent: Option<u32>,
     pub color: Option<Color>,
     pub mv: Option<Move>,
-    /// Comment (1), try-out (2), no move (4), illegal (8).
+    /// Comment (1), try-out (2), no move (4), illegal (8), a move from the followed source
+    /// (16), the first move of a branch the source corrected or took back (32).
     pub flags: u8,
 }
 
@@ -596,6 +597,8 @@ impl TreeNode {
     pub const TRYOUT: u8 = 2;
     pub const NO_MOVE: u8 = 4;
     pub const ILLEGAL: u8 = 8;
+    pub const SOURCE: u8 = 16;
+    pub const CORRECTED: u8 = 32;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -672,6 +675,11 @@ pub struct GameSnapshot {
     pub position_key: Option<PositionKey>,
     /// The game holds a move or a setup stone, so it can be saved.
     pub has_moves: bool,
+    /// The last move from the followed source (the root while it has none); `null` when the
+    /// game is not followed.
+    pub source_tip: Option<u32>,
+    /// Source moves that arrived while the owner was away from the source tip.
+    pub unseen: u32,
     // Revision at which this game replaced the previous one (node IDs are local to a game).
     #[ts(type = "number")]
     pub game_revision: u64,

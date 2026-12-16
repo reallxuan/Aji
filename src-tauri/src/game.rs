@@ -16,6 +16,10 @@ use aji_core::{BoardSize, Color, Move, Point, Position, PositionKey};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+mod source;
+
+pub use source::Merged;
+
 use crate::history::{EntryKind, History, Spot};
 use crate::job::JobScope;
 use crate::protocol::{
@@ -245,6 +249,8 @@ pub struct GameSession {
     revision: u64,
     /// What opening the file reported; empty for a new game.
     warnings: Vec<GameWarning>,
+    /// Moves from a followed source; empty for an ordinary game.
+    source_moves: source::SourceMoves,
 }
 
 fn trimmed(root: &SgfNode, id: &str) -> Option<String> {
@@ -385,6 +391,7 @@ impl GameSession {
             source: Source::utf8(),
             source_lz: HashMap::new(),
             warnings: Vec::new(),
+            source_moves: Default::default(),
         })
     }
 
@@ -472,6 +479,7 @@ impl GameSession {
                     .any(|w| matches!(w, GameWarning::Truncated | GameWarning::Repaired)),
             },
             warnings,
+            source_moves: Default::default(),
         };
         let size = session.size();
         let points = usize::from(size.get()).pow(2);
@@ -672,6 +680,7 @@ impl GameSession {
         }
         let moved = self.current != target || self.line_revision != old_revision;
         self.current = target;
+        self.note_seen();
         if moved {
             self.revision += 1;
         }
@@ -1125,6 +1134,7 @@ impl GameSession {
     }
 
     pub fn tree(&self) -> GameTree {
+        let sourced: HashSet<NodeId> = self.source_moves.nodes.iter().copied().collect();
         let mut nodes = Vec::new();
         let mut stack = vec![self.game.root()];
         while let Some(id) = stack.pop() {
@@ -1141,6 +1151,12 @@ impl GameSession {
             }
             if self.game.illegal_nodes().binary_search(&id).is_ok() {
                 flags |= TreeNode::ILLEGAL;
+            }
+            if sourced.contains(&id) {
+                flags |= TreeNode::SOURCE;
+            }
+            if self.is_corrected(id) {
+                flags |= TreeNode::CORRECTED;
             }
             nodes.push(TreeNode {
                 id: id as u32,
@@ -1228,6 +1244,8 @@ impl GameSession {
             captures: [black, white],
             position_key: self.position().map(|p| p.key()),
             has_moves: !self.game.is_empty(),
+            source_tip: self.source_tip().map(|id| id as u32),
+            unseen: self.unseen(),
         }
     }
 
