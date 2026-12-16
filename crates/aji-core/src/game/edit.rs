@@ -48,6 +48,16 @@ pub struct Change {
     pub focus: NodeId,
 }
 
+fn move_props(color: Color, mv: Move) -> Vec<SgfProp> {
+    let value = match mv {
+        Move::Pass => String::new(),
+        Move::Play(p) => sgf_point(p),
+    };
+    let mut sgf = SgfNode::default();
+    sgf.push(color.gtp(), [value]);
+    sgf.props
+}
+
 impl Game {
     pub fn undo(&mut self, change: &Change) {
         for op in &change.inverse {
@@ -581,13 +591,13 @@ impl Game {
         if let Some(reason) = self.board_at(at).clone().play(color, mv, false).illegal {
             return Err(EditError::Illegal(reason));
         }
-        let value = match mv {
-            Move::Pass => String::new(),
-            Move::Play(p) => sgf_point(p),
-        };
-        let mut sgf = SgfNode::default();
-        sgf.push(color.gtp(), [value]);
-        Ok(self.alloc(sgf.props, tryout))
+        Ok(self.alloc(move_props(color, mv), tryout))
+    }
+
+    /// Allocates a detached node holding one move, without checking that it is legal: a
+    /// source's record is kept as it was played.
+    pub fn alloc_move(&mut self, color: Color, mv: Move) -> NodeId {
+        self.alloc(move_props(color, mv), false)
     }
 
     fn append_op(&self, parent: NodeId, node: NodeId) -> Op {
