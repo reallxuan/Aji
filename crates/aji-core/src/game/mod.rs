@@ -6,9 +6,11 @@ mod edit;
 mod record;
 mod rules;
 mod score;
+mod source;
 
 pub use board::*;
 pub use edit::*;
 pub use record::*;
 pub use rules::*;
 pub use score::*;
+pub use source::*;
