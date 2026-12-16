@@ -1927,7 +1927,9 @@ async fn a_burst_of_30_positions_in_300ms_sends_at_most_4_queries() {
     let begun = Instant::now();
     for n in 1..=30 {
         assert_eq!(bounded(p.engine.set_position(anywhere(n))).await, Ok(()));
-        tokio::time::sleep(Duration::from_millis(9)).await;
+        // Against the clock, not a sleep each: Windows rounds a short sleep up to its 15.6 ms
+        // tick, and thirty of those would outlast the burst.
+        tokio::time::sleep_until(begun + Duration::from_millis(10) * u32::from(n)).await;
     }
     assert!(begun.elapsed() < Duration::from_millis(400));
     tokio::time::sleep(Duration::from_millis(150)).await;
