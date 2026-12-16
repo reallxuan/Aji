@@ -780,7 +780,8 @@
       "subboard": "副盘",
       "tree": "分支",
       "comments": "评论",
-      "console": "引擎控制台"
+      "console": "引擎控制台",
+      "live": "直播"
     },
     "noCandidate": "无候选",
     "move": "移动{{panel}}",
@@ -939,7 +940,6 @@
     "allBranches": "所有分支"
   },
   "live": {
-    "title": "实时职业棋局",
     "loading": "正在加载…",
     "refresh": "刷新",
     "tabLive": "直播",
@@ -952,20 +952,35 @@
     "totalGames_one": "{{count}} 盘",
     "totalGames_other": "{{count}} 盘",
     "historyEmpty": "这个棋手还没有公开棋谱。",
-    "loadMoreGames": "加载更多对局",
+    "archiveFilter": "比赛或棋手",
+    "yearFrom": "起始年份",
+    "yearTo": "结束年份",
+    "yearAll": "全部",
+    "yearRange": "至",
+    "order": "排序",
+    "orderNewest": "新到旧",
+    "orderOldest": "旧到新",
+    "archiveProgress": "正在载入 {{loaded}} / {{total}}",
+    "matches_one": "筛出 {{count}} 盘",
+    "matches_other": "筛出 {{count}} 盘",
+    "matchesPartial_one": "筛出 {{count}} 盘（已载入 {{loaded}} / {{total}}）",
+    "matchesPartial_other": "筛出 {{count}} 盘（已载入 {{loaded}} / {{total}}）",
+    "noMatch": "没有符合条件的对局。",
+    "retry": "重试",
     "empty": "现在没有直播棋局。",
     "openFailed": "无法打开直播棋局",
     "versus": "{{black}} 对 {{white}}",
     "moves_one": "{{count}} 手",
     "moves_other": "{{count}} 手",
-    "startsAt": "{{date}} {{time}} 开始",
     "result": "结果：{{result}}",
     "relayedBy": "{{name}} 直播",
-    "status": {
-      "upcoming": "未开始",
-      "live": "进行中",
-      "finished": "已结束"
-    }
+    "group": {
+      "live": "进行中 {{count}}",
+      "upcoming": "未开始 {{count}}",
+      "finished": "已结束 {{count}}"
+    },
+    "liveNow": "直播中",
+    "hasLive": "有对局正在直播"
   },
   "swings": {
     "by": "按",

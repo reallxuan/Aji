@@ -134,33 +134,48 @@ export async function openRecent(ctx: ActionContext, index: number): Promise<voi
   );
 }
 
-/** Opens one archived game from a player's history, with the same guard as a live room. */
-export async function openLiveHistory(ctx: ActionContext, gid: string): Promise<void> {
+/**
+ * Opens one archived game from a player's history, with the same guard as a live room. Resolves
+ * to the opened game's `gameRevision`, or null when the guard cancelled, the open failed, or
+ * another game replaced it.
+ */
+export async function openLiveHistory(ctx: ActionContext, gid: string): Promise<number | null> {
+  let opened: number | null = null;
   try {
     await beforeLeaving(ctx, 'open', async () => async (revision) => {
       const reply = await openLiveHistoryGame(ctx.transport, gid, revision);
       const snapshot = apply(reply);
       if (currentGame() !== snapshot.gameRevision) return;
+      opened = snapshot.gameRevision;
       showWarnings(reply.warnings, snapshot, ctx.t);
     });
   } catch (error) {
     fail(ctx.t, ctx.t('live.openFailed').trim(), error);
+    return null;
   }
+  return opened;
 }
 
-/** Opens a live room's record, with the same unsaved-changes guard as a file. */
-export async function openLive(ctx: ActionContext, id: string): Promise<void> {
+/**
+ * Opens a live room's record, with the same unsaved-changes guard as a file. Resolves like
+ * `openLiveHistory`.
+ */
+export async function openLive(ctx: ActionContext, id: string): Promise<number | null> {
+  let opened: number | null = null;
   try {
     await beforeLeaving(ctx, 'open', async () => async (revision) => {
       const reply = await openLiveGame(ctx.transport, id, revision);
       const snapshot = apply(reply);
       if (currentGame() !== snapshot.gameRevision) return;
+      opened = snapshot.gameRevision;
       // No fileToken: a live room is not a file, so saving asks for a name as usual.
       showWarnings(reply.warnings, snapshot, ctx.t);
     });
   } catch (error) {
     fail(ctx.t, ctx.t('live.openFailed').trim(), error);
+    return null;
   }
+  return opened;
 }
 
 const currentGame = () => useGameStore.getState().snapshot?.gameRevision;

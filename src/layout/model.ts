@@ -12,7 +12,8 @@ export type PanelKind =
   | 'tree'
   | 'comments'
   | 'subboard'
-  | 'console';
+  | 'console'
+  | 'live';
 export const PANEL_KINDS: readonly PanelKind[] = [
   'header',
   'winrate',
@@ -24,6 +25,8 @@ export const PANEL_KINDS: readonly PanelKind[] = [
   'subboard',
   // P2 M4 design 6.5: in no preset; 引擎控制台 adds it.
   'console',
+  // The live professional games list; the default preset's tab group carries it.
+  'live',
 ];
 
 export type PanelRef = {
@@ -62,7 +65,7 @@ export type Layout = {
   root: SplitNode;
   hidden: Hidden[];
   /** The responsive default has two independently selected tab groups in a wide window. */
-  wideTabs?: { analysis: 'candidates' | 'swings'; record: 'tree' | 'comments' };
+  wideTabs?: { analysis: 'candidates' | 'swings'; record: 'tree' | 'comments' | 'live' };
   /** Where a hovered candidate's line is drawn: the main board, or the first sub-board. */
   lines: 'board' | 'subboard';
 };

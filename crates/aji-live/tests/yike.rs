@@ -369,3 +369,35 @@ fn sgf_property_text_is_escaped() {
         r"(;GM[1]FF[4]CA[UTF-8]SZ[19]KM[6.5]PB[B]PW[W]DT[2026-12-11]EV[A [bracket\] \\ test];B[pd])"
     );
 }
+
+#[test]
+fn a_null_text_field_reads_as_empty() {
+    // On 2026-12-14 a live room in the official list carried `"GameResult":null`; one such row
+    // failed the whole page.
+    let body = br#"{"Status":1200,"Result":{"list":[
+        {"Id":200505,"GameName":"Cup","BlackName":"A","WhiteName":null,"GameDate":"2026-12-14",
+         "BroadcastTime":null,"HandsCount":37,"Status":2,"GameResult":null,"LiveMember":null}]}}"#;
+    let page = parse_list(body).expect("a row with null text still parses");
+    assert_eq!(page.rooms.len(), 1);
+    let row = &page.rooms[0];
+    assert_eq!(row.result, None);
+    assert_eq!(row.white, "");
+    assert_eq!(row.start_time, "");
+    assert_eq!(row.moves, 37);
+
+    let body = br#"{"Status":1200,"Result":{"live":{"Content":"(;SZ[19];B[pd])","HandsCount":1,
+        "Status":2,"GameResult":null,"GameName":null,"BlackPlayer":null,"WhitePlayer":null}}}"#;
+    let record = parse_detail(&room("1"), body).expect("a detail with null text still parses");
+    assert_eq!(record.moves, 1);
+
+    let body = br#"{"total":1,"games":[{"id":"57074","event":null,"date":"2008-12-16",
+        "black":"Ke Jie","white":null,"black_rank":null,"white_rank":null,"komi":null,"result":null}]}"#;
+    let page = parse_history(body).expect("a history row with null text still parses");
+    assert_eq!(page.games.len(), 1);
+    assert_eq!(page.games[0].result, None);
+    assert_eq!(page.games[0].komi, None);
+
+    let body = br#"{"matches":[{"name":null,"pid":"1"},{"name":"Ke Jie","pid":"1195"}]}"#;
+    let players = parse_players("Ke Jie", body).expect("a search with null text still parses");
+    assert_eq!(players.len(), 1);
+}

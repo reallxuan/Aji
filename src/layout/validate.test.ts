@@ -43,6 +43,7 @@ describe('validateLayout', () => {
       'swings',
       'comments',
       'tree',
+      'live',
     ]);
     for (const id of PRESET_IDS.filter((id) => id !== 'default')) {
       expect(refs(presetLayout(id).root)).not.toContain('swings');
@@ -60,7 +61,7 @@ describe('validateLayout', () => {
     };
     const v = validateLayout(stored);
     expect(v.preset).toBe('default');
-    expect(refs(v.root)).toEqual(['board', 'header', 'winrate', 'trend', 'candidates']);
+    expect(refs(v.root)).toEqual(['board', 'header', 'winrate', 'trend', 'candidates', 'live']);
     // And a stored 波动 is a known panel.
     const withSwings = validateLayout(
       layoutWith([{ type: 'board' }, column([panel('header'), panel('swings')])]),
@@ -220,4 +221,136 @@ it('an old default layout validates without the new panels, including in a wide 
   const frame = layoutFrame(layout, 1920, 1080, () => ({ width: 200, height: 120 }));
   expect(refs(frame.layout.root)).not.toContain('comments');
   expect(refs(frame.layout.root)).toContain('swings');
+});
+
+describe('live in stored default layouts', () => {
+  const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+  const group = (l: Layout) => {
+    const find = (n: Node): Node | null =>
+      n.type === 'tabs'
+        ? n
+        : n.type === 'split'
+          ? (n.children.map(find).find((c) => c !== null) ?? null)
+          : null;
+    const g = find(l.root);
+    if (!g || g.type !== 'tabs') throw new Error('no tabs');
+    return g;
+  };
+
+  it('adds live to a stored default layout that lacks it', () => {
+    const stored = presetLayout('default');
+    const g = group(stored);
+    g.panels = g.panels.filter((p) => p.kind !== 'live');
+    g.active = g.panels.findIndex((p) => p.kind === 'comments');
+    const out = validateLayout(clone(stored));
+    const og = group(out);
+    expect(og.panels.map((p) => p.kind)).toEqual([
+      'candidates',
+      'swings',
+      'comments',
+      'tree',
+      'live',
+    ]);
+    expect(out.preset).toBe('default');
+    expect(og.panels[og.active].kind).toBe('comments');
+  });
+
+  it('adds live to an old default layout without a record group', () => {
+    const raw = {
+      ...layoutWith([
+        { type: 'board' },
+        column([
+          panel('header'),
+          { type: 'tabs', panels: [{ kind: 'candidates' }, { kind: 'swings' }], active: 1 },
+        ]),
+      ]),
+      preset: 'default',
+    };
+    const out = validateLayout(raw);
+    const og = group(out);
+    expect(og.panels.map((p) => p.kind)).toEqual(['candidates', 'swings', 'live']);
+    expect(og.active).toBe(1);
+    expect(out.preset).toBe('default');
+  });
+
+  it('adds live as a panel when a default layout has no tab group', () => {
+    const raw = {
+      ...layoutWith([
+        { type: 'board' },
+        column([panel('header'), panel('winrate'), panel('candidates')]),
+      ]),
+      preset: 'default',
+    };
+    const out = validateLayout(raw);
+    const col = out.root.children[1];
+    expect(col.type).toBe('split');
+    expect(refs(col)).toEqual(['header', 'winrate', 'candidates', 'live']);
+    expect(out.preset).toBe('default');
+  });
+
+  it('leaves a custom layout without live unchanged', () => {
+    const raw = { ...presetLayout('classic'), preset: 'custom' };
+    expect(validateLayout(clone(raw))).toEqual(raw);
+  });
+
+  it('does not add live when it is hidden', () => {
+    const stored = presetLayout('default');
+    const g = group(stored);
+    g.panels = g.panels.filter((p) => p.kind !== 'live');
+    stored.hidden = [{ panel: { kind: 'live' }, besides: { kind: 'tree' }, side: 'after' }];
+    const out = validateLayout(clone(stored));
+    expect(refs(out.root)).not.toContain('live');
+    expect(out.hidden.map((h) => h.panel.kind)).toEqual(['live']);
+  });
+
+  it('adds live to an old four-tab default in both the single and the wide form', () => {
+    const raw = {
+      ...layoutWith([
+        { type: 'board' },
+        column([
+          panel('header'),
+          {
+            type: 'tabs',
+            panels: ['candidates', 'swings', 'comments', 'tree'].map((kind) => ({ kind })),
+            active: 2,
+          },
+        ]),
+      ]),
+      preset: 'default',
+      wideTabs: { analysis: 'swings', record: 'comments' },
+    };
+    const out = validateLayout(clone(raw));
+    expect(out.preset).toBe('default');
+    expect(group(out).panels.map((p) => p.kind)).toEqual([
+      'candidates',
+      'swings',
+      'comments',
+      'tree',
+      'live',
+    ]);
+    const frame = layoutFrame(out, 1920, 1080, () => ({ width: 200, height: 120 }));
+    const record = frame.layout.root;
+    const recordGroup = (n: Node): Node | null =>
+      n.type === 'tabs' && n.panels.some((p) => p.kind === 'tree')
+        ? n
+        : n.type === 'split'
+          ? (n.children.map(recordGroup).find((c) => c !== null) ?? null)
+          : null;
+    const rg = recordGroup(record);
+    if (!rg || rg.type !== 'tabs') throw new Error('no record group');
+    expect(rg.panels.map((p) => p.kind)).toEqual(['tree', 'comments', 'live']);
+    expect(rg.panels[rg.active].kind).toBe('comments');
+    expect(frame.layout.preset).toBe('default');
+  });
+
+  it('reads live as a wide record tab', () => {
+    const stored = {
+      ...presetLayout('default'),
+      wideTabs: { analysis: 'candidates', record: 'live' },
+    };
+    expect(validateLayout(clone(stored)).wideTabs).toEqual({
+      analysis: 'candidates',
+      record: 'live',
+    });
+  });
 });

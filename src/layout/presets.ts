@@ -79,7 +79,7 @@ export function presetLayout(id: PresetId): Layout {
               p('header'),
               p('winrate'),
               p('trend'),
-              tabs(['candidates', 'swings', 'comments', 'tree']),
+              tabs(['candidates', 'swings', 'comments', 'tree', 'live']),
             ],
             [1, 1, 1, 2],
           ),
@@ -148,7 +148,7 @@ export function wideDefaultLayout(base: Layout = presetLayout('default')): Layou
     shown.includes('swings') ? ['candidates', 'swings'] : ['candidates'],
     base.wideTabs?.analysis ?? active,
   );
-  const record = (['tree', 'comments'] as const).filter((kind) => shown.includes(kind));
+  const record = (['tree', 'comments', 'live'] as const).filter((kind) => shown.includes(kind));
   const subboard = p('subboard', { rank: 1 });
   return layout(
     'default',
