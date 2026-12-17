@@ -7,6 +7,7 @@ import type { CacheStats } from "./CacheStats";
 import type { ConsoleLine } from "./ConsoleLine";
 import type { EngineState } from "./EngineState";
 import type { EngineVersionChoice } from "./EngineVersionChoice";
+import type { FollowState } from "./FollowState";
 import type { GameSnapshot } from "./GameSnapshot";
 import type { GameTree } from "./GameTree";
 import type { GameWarning } from "./GameWarning";
@@ -86,4 +87,4 @@ total: number, games: Array<LiveHistoryGame>,
 /**
  * Whether the archive has more games after this page.
  */
-more: boolean, } | { "type": "ok" };
+more: boolean, } | { "type": "followState", state: FollowState | null, } | { "type": "ok" };

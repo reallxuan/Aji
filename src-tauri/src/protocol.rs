@@ -213,7 +213,21 @@ pub enum Request {
         #[ts(optional, type = "number")]
         expected_revision: Option<u64>,
         id: String,
+        /// The line the interface adds to the root comment: the source's name and the room's
+        /// link, in the interface's language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        note: Option<String>,
     },
+    /// Stops following the source and keeps the game. Also closes the line of a follow that
+    /// ended.
+    FollowStop,
+    /// Whether the interface is visible, which sets how often a followed source is fetched.
+    FollowVisible {
+        visible: bool,
+    },
+    /// The follow's state, for a client that reloads.
+    FollowState,
     /// Replaces the game with one archived game from a player's history.
     LiveHistoryOpen {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,6 +398,9 @@ pub enum Response {
         /// Whether the archive has more games after this page.
         more: bool,
     },
+    FollowState {
+        state: Option<FollowState>,
+    },
     Ok,
 }
 
@@ -551,6 +568,53 @@ pub enum AppEvent {
     EngineConsoleLines {
         lines: Vec<ConsoleLine>,
     },
+    /// The follow changed: started, fetched, failed, ended or stopped (`null`).
+    FollowState {
+        state: Option<FollowState>,
+    },
+}
+
+/// Where a followed game comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FollowSource {
+    Yike,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FollowStatus {
+    Upcoming,
+    Live,
+    /// The last fetch failed; `error` says why. Fetching goes on with a longer wait.
+    Failing,
+    /// The source ended the game. The follow stopped.
+    Finished,
+    /// The source now shows another game (another size or start). The follow stopped.
+    OtherGame,
+}
+
+/// What is followed and how it goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FollowState {
+    pub source: FollowSource,
+    pub room: String,
+    pub link: String,
+    pub status: FollowStatus,
+    /// Moves the source has given so far.
+    pub moves: u32,
+    pub result: Option<String>,
+    /// Unix milliseconds of the last good fetch.
+    #[ts(type = "number | null")]
+    pub last_fetch_ms: Option<u64>,
+    /// Unix milliseconds of the next fetch; `null` once the follow ended.
+    #[ts(type = "number | null")]
+    pub next_fetch_ms: Option<u64>,
+    pub error: Option<ErrorCode>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, TS)]

@@ -942,6 +942,7 @@
     "allBranches": "All branches"
   },
   "live": {
+    "sourceNote": "Yike live {{link}}",
     "loading": "Loading…",
     "refresh": "Refresh",
     "tabLive": "Live",

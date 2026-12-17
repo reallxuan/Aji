@@ -19,18 +19,19 @@ use base64::Engine as _;
 use tokio::sync::{Mutex, mpsc, watch};
 
 use aji_live::yike::YikeSource;
-use aji_live::{GameId, LiveError, PlayerId, RoomId};
+use aji_live::{GameId, LiveError, LiveStatus, PlayerId, RoomId};
 
 use crate::game::{GameSession, OpenError, Refusal};
 use crate::protocol::{
-    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, LiveGame, LiveHistoryGame, LivePlayer,
-    OsKind, PickPurpose, ProtocolError, Request, Response, RunningEngine, ScoreMode, ScoreView,
-    TrendChange,
+    AppEvent, AppInfo, CacheScope, ErrorCode, ExportOptions, FollowSource, FollowStatus, LiveGame,
+    LiveHistoryGame, LivePlayer, OsKind, PickPurpose, ProtocolError, Request, Response,
+    RunningEngine, ScoreMode, ScoreView, TrendChange,
 };
 use crate::settings::{
     Settings, UiSettings, load_settings, record_accepted_licences, save_ui_settings,
     update_settings,
 };
+use crate::source_follow::{self, FollowInfo, StopReason, YikeLine};
 use crate::{follow, lizzie};
 
 /// Facts about this installation, and the services, that requests may need.
@@ -55,6 +56,8 @@ pub struct AppContext {
     pub follow: Arc<std::sync::Mutex<crate::follow::Follow>>,
     /// Yike's live rooms. Reads only; the source reads its own signing key.
     pub live: YikeSource,
+    /// The game followed at its source, if any (live-follow design).
+    pub source_follow: Arc<std::sync::Mutex<crate::source_follow::SourceFollow>>,
 }
 
 /// Asks the user for a file. Blocking: call it through `spawn_blocking`.
@@ -112,7 +115,7 @@ pub fn running_engine(settings: &Settings, installed: &Installed) -> Option<Runn
 }
 
 /// Pushes the session's trend to every client. Called with the session locked.
-async fn push_trend(ctx: &AppContext, session: &GameSession, reason: TrendChange) {
+pub(crate) async fn push_trend(ctx: &AppContext, session: &GameSession, reason: TrendChange) {
     follow::trend_of(ctx, session, Some(reason)).await;
 }
 
@@ -344,7 +347,24 @@ pub async fn handle(ctx: &AppContext, request: Request) -> Result<Response, Prot
         Request::LiveOpen {
             id,
             expected_revision,
-        } => return live_open(ctx, &id, expected_revision).await,
+            note,
+        } => return live_open(ctx, &id, expected_revision, note).await,
+        Request::FollowStop => {
+            let mut session = ctx.game.lock().await;
+            if session.is_following() {
+                session.end_source();
+                publish(ctx, &session, false, false).await;
+            }
+            source_follow::stop(ctx, StopReason::Stopped);
+            Ok(Response::Ok)
+        }
+        Request::FollowVisible { visible } => {
+            source_follow::set_visible(ctx, visible);
+            Ok(Response::Ok)
+        }
+        Request::FollowState => Ok(Response::FollowState {
+            state: source_follow::state(ctx),
+        }),
         Request::LiveHistoryOpen {
             gid,
             expected_revision,
@@ -593,7 +613,7 @@ fn default_rules(ctx: &AppContext) -> AnalysisRules {
 /// same order. The snapshot goes first: an engine that has analysed the position answers at once
 /// from its cache, and a client drops analysis for a position it has not been told of. An engine
 /// that cannot take the position (shut down) is logged: the board still moves.
-async fn publish(
+pub(crate) async fn publish(
     ctx: &AppContext,
     session: &GameSession,
     warnings: bool,
@@ -649,6 +669,7 @@ async fn game_new(
     let next = GameSession::new(size, default_rules(ctx))?;
     let mut session = ctx.game.lock().await;
     check_revision(&session, expected_revision)?;
+    source_follow::stop(ctx, StopReason::OtherGame);
     follow::stop_job(ctx).await;
     session.replace(next);
     let reply = publish(ctx, &session, false, true).await;
@@ -713,7 +734,7 @@ async fn game_open(
 
 /// Takes a parsed game as the session's, and tells every client: the snapshot, the tree, the
 /// trend, and the engine's position. `analyse` starts a whole-game job once all of that is out.
-async fn install_game(
+pub(crate) async fn install_game(
     ctx: &AppContext,
     next: GameSession,
     rows: Vec<Row>,
@@ -722,6 +743,7 @@ async fn install_game(
 ) -> Result<Response, ProtocolError> {
     let mut session = ctx.game.lock().await;
     check_revision(&session, expected_revision)?;
+    source_follow::stop(ctx, StopReason::OtherGame);
     follow::stop_job(ctx).await;
     session.replace(next);
     // Before the position goes out, so a stored row shows at once.
@@ -828,6 +850,7 @@ async fn live_open(
     ctx: &AppContext,
     id: &str,
     expected_revision: Option<u64>,
+    note: Option<String>,
 ) -> Result<Response, ProtocolError> {
     let room = RoomId::new(id)
         .or_else(|| aji_live::yike::parse_link(id))
@@ -838,13 +861,34 @@ async fn live_open(
             )
         })?;
     let record = ctx.live.fetch(&room).await.map_err(ProtocolError::from)?;
-    open_sgf(
+    let sgf = source_follow::live_record_sgf(&record, note.as_deref());
+    let status = match record.status {
+        LiveStatus::Finished => None,
+        LiveStatus::Upcoming => Some(FollowStatus::Upcoming),
+        LiveStatus::Live => Some(FollowStatus::Live),
+    };
+    let reply = open_sgf(
         ctx,
         format!("yike-{room}.sgf"),
-        record.sgf,
+        sgf,
         expected_revision,
+        status.is_some(),
     )
-    .await
+    .await?;
+    if let Some(status) = status {
+        let source = YikeLine {
+            source: ctx.live.clone(),
+            room: room.clone(),
+            note,
+        };
+        let info = FollowInfo {
+            source: FollowSource::Yike,
+            room: room.to_string(),
+            link: aji_live::yike::room_link(&room),
+        };
+        source_follow::start(ctx, Arc::new(source), info, status).await;
+    }
+    Ok(reply)
 }
 
 /// Opens one archived game from a player's history. The archive's SGF leaves the players, komi,
@@ -867,6 +911,7 @@ async fn live_history_open(
         format!("yike-history-{game}.sgf"),
         sgf,
         expected_revision,
+        false,
     )
     .await
 }
@@ -877,6 +922,7 @@ async fn open_sgf(
     name: String,
     sgf: String,
     expected_revision: Option<u64>,
+    follow: bool,
 ) -> Result<Response, ProtocolError> {
     let ui = ui_settings(ctx);
     let bytes = sgf.into_bytes();
@@ -885,6 +931,9 @@ async fn open_sgf(
         let mut session =
             GameSession::open(&name, &bytes, defaults).map_err(ProtocolError::from)?;
         session.open_at_end();
+        if follow {
+            session.begin_source();
+        }
         Ok::<_, ProtocolError>(session)
     })
     .await
@@ -1218,7 +1267,7 @@ async fn import_network(ctx: &AppContext) -> Result<Response, ProtocolError> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     use aji_engine::EngineState;
@@ -1248,6 +1297,15 @@ mod tests {
     /// A context whose install root and `settings.json` live in `dir`. Must run on a Tokio
     /// runtime: the installer runs its jobs there.
     fn ctx_in(dir: &Path, picks: Option<PathBuf>) -> AppContext {
+        ctx_events(dir, picks, Arc::new(Recorded::default()))
+    }
+
+    /// A context whose events go to `events`, for tests elsewhere in the crate.
+    pub(crate) fn ctx_with(events: Arc<Recorded>) -> AppContext {
+        ctx_events(Path::new("no-such-aji-folder"), None, events)
+    }
+
+    fn ctx_events(dir: &Path, picks: Option<PathBuf>, events: Arc<Recorded>) -> AppContext {
         let setup = setup(apple_m5());
         let engine = unconfigured();
         let source = watch::Sender::new(DownloadSource::Direct);
@@ -1267,7 +1325,7 @@ mod tests {
             settings_path: dir.join("config").join("settings.json"),
             files: Arc::new(Picks(picks)),
             source,
-            events: Arc::new(Recorded::default()),
+            events,
             game: Arc::new(Mutex::new(
                 GameSession::new(19, AnalysisRules::Chinese).unwrap(),
             )),
@@ -1279,12 +1337,24 @@ mod tests {
                 )
                 .unwrap(),
             ),
+            source_follow: Arc::default(),
         }
     }
 
     /// Keeps every event, for tests that check what a request emits.
     #[derive(Default)]
-    struct Recorded(std::sync::Mutex<Vec<AppEvent>>);
+    pub(crate) struct Recorded(std::sync::Mutex<Vec<AppEvent>>);
+
+    impl Recorded {
+        /// The events so far, which are then forgotten.
+        pub(crate) fn take(&self) -> Vec<AppEvent> {
+            std::mem::take(&mut *self.0.lock().unwrap())
+        }
+
+        pub(crate) fn count(&self, matches: impl Fn(&AppEvent) -> bool) -> usize {
+            self.0.lock().unwrap().iter().filter(|e| matches(e)).count()
+        }
+    }
 
     impl EventSink for Recorded {
         fn emit(&self, event: AppEvent) {
@@ -1305,6 +1375,109 @@ mod tests {
     const NETWORK: &str = "kata1-tf3-b11c768-s12382M-d6533M";
     const CUDA_EULA: &str = "e2c71babfd18a8e69542dd7e9ca018f9caa438094001a58e6bc4d8c999bf0d07";
 
+    /// A context following a fake source that always answers `sgf`.
+    async fn following_fake(sgf: &'static str) -> (AppContext, Arc<Recorded>) {
+        struct Fixed(&'static str);
+        impl source_follow::LineSource for Fixed {
+            fn fetch(&self) -> source_follow::FetchFuture<'_> {
+                Box::pin(async move {
+                    let tree = aji_core::sgf::parse_sgf(self.0)
+                        .unwrap()
+                        .games
+                        .into_iter()
+                        .next()
+                        .unwrap();
+                    Ok(source_follow::Fetched {
+                        line: aji_core::game::SourceLine::from_sgf(&tree).unwrap(),
+                        status: LiveStatus::Live,
+                        result: None,
+                        record: None,
+                    })
+                })
+            }
+        }
+        let events = Arc::new(Recorded::default());
+        let ctx = ctx_with(events.clone());
+        let mut session =
+            GameSession::open("live.sgf", sgf.as_bytes(), AnalysisRules::Chinese).unwrap();
+        session.open_at_end();
+        session.begin_source();
+        install_game(&ctx, session, Vec::new(), None, None)
+            .await
+            .unwrap();
+        let info = FollowInfo {
+            source: FollowSource::Yike,
+            room: "1".into(),
+            link: "https://home.yikeweiqi.com/#/live/room/1".into(),
+        };
+        source_follow::start(&ctx, Arc::new(Fixed(sgf)), info, FollowStatus::Live).await;
+        (ctx, events)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn follow_stop_keeps_the_game_and_clears_the_state() {
+        let (ctx, _) = following_fake("(;SZ[19];B[pd];W[dp];B[pp])").await;
+        let third = ctx.game.lock().await.source_tip().unwrap() as u32;
+        let delete = || Request::GameEdit {
+            edit: crate::game::SessionEdit::DeleteFrom { node: third },
+        };
+        let refused = handle(&ctx, delete()).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::GameSourceMove);
+        handle(&ctx, Request::FollowStop).await.unwrap();
+        let state = handle(&ctx, Request::FollowState).await.unwrap();
+        assert_eq!(state, Response::FollowState { state: None });
+        assert_eq!(ctx.game.lock().await.source_len(), 3);
+        handle(&ctx, delete()).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn follow_visible_changes_the_wait() {
+        let (ctx, _) = following_fake("(;SZ[19];B[pd])").await;
+        handle(&ctx, Request::FollowVisible { visible: false })
+            .await
+            .unwrap();
+        tokio::task::yield_now().await;
+        let Response::FollowState { state: Some(state) } =
+            handle(&ctx, Request::FollowState).await.unwrap()
+        else {
+            panic!("a follow runs");
+        };
+        let wait = state.next_fetch_ms.unwrap() as i64 - source_follow_now() as i64;
+        assert!((29_000..=30_500).contains(&wait), "{wait}");
+    }
+
+    fn source_follow_now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_game_ends_the_follow() {
+        let (ctx, events) = following_fake("(;SZ[19];B[pd])").await;
+        events.take();
+        handle(
+            &ctx,
+            Request::GameNew {
+                expected_revision: None,
+                size: 19,
+            },
+        )
+        .await
+        .unwrap();
+        let states: Vec<_> = events
+            .take()
+            .into_iter()
+            .filter_map(|e| match e {
+                AppEvent::FollowState { state } => Some(state),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(states, [None]);
+        assert!(source_follow::state(&ctx).is_none());
+    }
+
     #[tokio::test]
     async fn opening_something_that_is_not_a_room_is_refused_before_any_request() {
         let ctx = ctx();
@@ -1314,6 +1487,7 @@ mod tests {
                 Request::LiveOpen {
                     id: id.into(),
                     expected_revision: None,
+                    note: None,
                 },
             )
             .await;

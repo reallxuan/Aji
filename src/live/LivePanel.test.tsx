@@ -158,7 +158,12 @@ it('opens the game through the guard', async () => {
     fireEvent.click(row);
   });
   expect(requests.filter((request) => request.type === 'liveOpen')).toEqual([
-    { type: 'liveOpen', id: 'room-1', expectedRevision: 7 },
+    {
+      type: 'liveOpen',
+      id: 'room-1',
+      expectedRevision: 7,
+      note: 'Yike live https://home.yikeweiqi.com/#/live/room-1',
+    },
   ]);
 });
 

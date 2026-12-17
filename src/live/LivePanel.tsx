@@ -70,8 +70,8 @@ export function LivePanel(): ReactNode {
   const setSide = (next: LiveSide) => useLiveStore.setState({ side: next });
   const errorText = (code: string) => t(`errors.${code}`);
 
-  const open = async (id: string) => {
-    const opened = await openLive(ctx, id);
+  const open = async (id: string, link?: string) => {
+    const opened = await openLive(ctx, id, link);
     if (opened !== null) useLiveStore.setState({ openedLive: { id, gameRevision: opened } });
   };
   const openArchive = async (id: string) => {
@@ -97,7 +97,7 @@ export function LivePanel(): ReactNode {
           aria-current={current ? 'true' : undefined}
           title={game.relayedBy ? t('live.relayedBy', { name: game.relayedBy }) : undefined}
           className={rowClass(current)}
-          onClick={() => void open(game.id)}
+          onClick={() => void open(game.id, game.link)}
         >
           <span className="flex items-center gap-1.5 text-[0.75rem] text-text-muted">
             {game.status === 'live' && (

@@ -115,6 +115,7 @@ fn context() -> AppContext {
         live: aji_live::yike::YikeSource::new(
             http_client("Aji/test", ClientOptions::default()).unwrap(),
         ),
+        source_follow: Arc::default(),
     }
 }
 
