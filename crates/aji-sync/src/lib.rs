@@ -6,6 +6,8 @@
 
 pub mod check;
 pub mod grid;
+#[cfg(windows)]
+pub mod live;
 pub mod picture;
 pub mod read;
 pub mod recording;

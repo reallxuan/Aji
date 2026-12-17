@@ -297,6 +297,18 @@ fn a_game_window_is_found_read_and_put_back() {
 
     let mut capturer = Capturer::new(window);
     let working = assert_reads(&mut capturer, "in sight", &[]);
+
+    // The live loop starts a line from the drawn position, with its move number and turn.
+    let (sent, received) = mpsc::channel();
+    let live = aji_sync::live::spawn(window, move |tracked| sent.send(tracked).is_ok());
+    let started = received
+        .iter()
+        .take(50)
+        .find(|tracked| tracked.line.is_some())
+        .expect("the live loop starts a line");
+    live.stop();
+    assert_eq!(started.number, Some(58));
+    assert_eq!(started.line.unwrap().start.setup.len(), scene.stones.len());
     let placement = window.placement().unwrap();
 
     // SAFETY: both windows belong to this test and stay open until the end.
