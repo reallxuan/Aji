@@ -757,7 +757,7 @@ mod tests {
         record.sgf = String::new();
         let sgf = live_record_sgf(&record, None);
         let tree = parse_sgf(&sgf).unwrap().games.into_iter().next().unwrap();
-        assert!(SourceLine::from_sgf(&tree).unwrap().moves.is_empty());
+        assert!(SourceLine::from_sgf(&tree).unwrap().steps.is_empty());
     }
 
     #[test]
@@ -775,7 +775,7 @@ mod tests {
         session.begin_source();
         let line = yike_line(&record, None).unwrap();
         assert_eq!(session.merge(&line).diff, aji_core::game::LineDiff::Same);
-        assert_eq!(session.source_len(), line.moves.len() as u32);
+        assert_eq!(session.source_len(), line.steps.len() as u32);
 
         // An operator's correction: the last move replaced by another.
         let mut corrected = record.clone();
