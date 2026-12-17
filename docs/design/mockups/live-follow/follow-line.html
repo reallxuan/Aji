@@ -47,11 +47,27 @@
   .tree { width:420px; background:var(--panel); border-radius:8px; outline:1px solid #2a2a2e; padding:16px 18px; }
   .tree svg text { font-family:Inter,'PingFang SC',sans-serif; }
   .note { font-size:12.5px; color:#c9c7c0; line-height:1.6; max-width:420px; margin-top:8px; }
+  .menu { width:300px; background:#2a2a2e; border:1px solid #3a3a40; border-radius:8px; padding:5px; font-size:13px; box-shadow:0 10px 28px rgba(0,0,0,.4); }
+  .menu .it { padding:6px 10px; border-radius:5px; display:flex; justify-content:space-between; }
+  .menu .it.hi { background:#3a3a40; }
+  .menu .sep { height:1px; background:#3a3a40; margin:5px 4px; }
+  .pop { width:420px; background:#2a2a2e; border:1px solid #3a3a40; border-radius:10px; padding:16px 18px 14px; font-size:13px; box-shadow:0 14px 36px rgba(0,0,0,.45); }
+  .pop h3 { margin:0 0 10px; font-size:14px; font-weight:600; }
+  .pop .win { padding:8px 10px; border:1px solid var(--hairline); border-radius:8px; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pop .win.hi { border-color:var(--line); background:#232327; }
+  .pop .muted { color:var(--muted); line-height:1.6; }
+  .pop .foot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .set { width:520px; background:var(--panel); border-radius:8px; outline:1px solid #2a2a2e; padding:16px 20px; font-size:13px; }
+  .set .row2 { display:flex; justify-content:space-between; align-items:center; }
+  .sw { width:34px; height:20px; border-radius:10px; background:#3a3a40; position:relative; }
+  .sw::after { content:''; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#eceae4; }
+  .sw.on { background:#1e8e5a; } .sw.on::after { left:17px; }
+  .set .note { margin-top:8px; color:var(--muted); font-size:12px; line-height:1.6; }
 </style>
 </head>
 <body>
 <div class="intro">
-  <h1>Following a live game: the follow line, the unseen count and the corrected branch</h1>
+  <h1>Following a game: the follow line, the unseen count, the corrected branch, and syncing Fox</h1>
   Live-follow design, section 6. One line under the panel header while a game is followed, in the wide and the narrow layouts. Left: zh-CN. Right: en. The line goes away after Stop; after the game ends, or when the source moves to another game, it stays until closed.
 </div>
 
@@ -144,6 +160,66 @@
       </svg>
       <div class="note">en: the label reads "Corrected by the source". The red ring marks the source's last move.</div>
     </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>5. Sync Fox (Fox states)</h2>
+  <p class="cap">"同步野狐 / Sync Fox" sits in the game menu beside the live games item, shown only where this machine can sync and the setting is on. With one Fox game window it starts at once; with several it asks which; with none it says what to open.</p>
+  <div class="row">
+    <div>
+      <div class="label">zh-CN: menu</div>
+      <div class="menu"><div class="it">实时职业棋局</div><div class="it hi">同步野狐</div><div class="sep"></div><div class="it">另存为…</div></div>
+    </div>
+    <div>
+      <div class="label">zh-CN: several windows</div>
+      <div class="pop"><h3>同步哪个野狐窗口？</h3>
+        <div class="win hi">&gt; [高级房1] &gt; 45851号对弈房 观战中[第89手] - 升降级</div>
+        <div class="win">&gt; [高级房1] &gt; 23|890号房间 对弈中[第03手] - 友谊赛</div>
+        <div class="foot"><span class="btn q">取消</span><span class="btn">同步</span></div></div>
+    </div>
+    <div>
+      <div class="label">en: no window</div>
+      <div class="pop"><h3>No Fox game to sync</h3>
+        <div class="muted">Open a game in Fox, watching or playing, then choose Sync Fox again.</div>
+        <div class="foot"><span class="btn">OK</span></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>6. The line while syncing Fox</h2>
+  <p class="cap">"Keep syncing in the background" restores Fox behind every other window, without focus, where it can still be read; "Always" remembers it. It is the only thing Aji ever does to Fox's window.</p>
+  <div class="row">
+    <div>
+      <div class="label">zh-CN</div>
+      <div class="panel">
+        <div class="follow"><span class="st"><span class="dot live"></span>同步野狐</span><span class="m">第 87 手</span><span class="btn q">停止同步</span></div>
+        <div class="follow"><span class="st"><span class="dot wait"></span>野狐已最小化</span><span class="m">3 手待同步</span><span class="btn">后台继续同步</span><span class="btn q">总是</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>看不清棋盘</span><span class="m">停在第 87 手</span><span class="btn q">停止同步</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>野狐换了一盘棋</span><span class="m">当前对局已保留</span><span class="btn">打开新对局</span><span class="btn q">停止同步</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label">en</div>
+      <div class="panel">
+        <div class="follow"><span class="st"><span class="dot live"></span>Syncing Fox</span><span class="m">Move 87</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot wait"></span>Fox minimised</span><span class="m">3 moves waiting</span><span class="btn">Keep syncing in the background</span><span class="btn q">Always</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>Cannot read the board</span><span class="m">Last good move 87</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>Another game in Fox</span><span class="m">This game is kept</span><span class="btn">Open it</span><span class="btn q">Stop</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>7. The setting</h2>
+  <p class="cap">Board sync ships off. The note sits beside the switch.</p>
+  <div class="row">
+    <div class="set"><div class="row2"><b>棋盘同步（野狐）</b><span class="sw"></span></div>
+      <div class="note">只读取屏幕上的野狐棋盘，不向野狐发送任何点击或按键。野狐用户协议禁止未经授权的第三方工具，同步仍可能违反该条款，请自行判断。</div></div>
+    <div class="set"><div class="row2"><b>Board sync (Fox)</b><span class="sw on"></span></div>
+      <div class="note">Reads Fox's board from the screen and never sends Fox a click or a key. Fox's user agreement bans unauthorised third-party tools, so syncing may still breach it. Decide for yourself.</div></div>
   </div>
 </div>
 </body>
