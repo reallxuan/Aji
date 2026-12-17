@@ -2865,6 +2865,52 @@ pub(crate) mod tests {
         assert!(!s.save_as_first);
     }
 
+    /// Follows a real Yike broadcast for a while. Run by hand with `--ignored` while one is live.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs the network and a live Yike broadcast"]
+    async fn follows_a_live_yike_room() {
+        aji_live::ensure_crypto_provider();
+        let ctx = ctx();
+        let Response::LiveList { games, .. } = handle(&ctx, Request::LiveList { page: None })
+            .await
+            .unwrap()
+        else {
+            panic!("a list");
+        };
+        let Some(room) = games.iter().find(|g| g.status == LiveStatus::Live) else {
+            eprintln!("no live room now; nothing to follow");
+            return;
+        };
+        eprintln!(
+            "following room {} ({} vs {})",
+            room.id, room.black, room.white
+        );
+        let open = Request::LiveOpen {
+            id: room.id.clone(),
+            expected_revision: None,
+            note: Some(format!("Yike live {}", room.link)),
+        };
+        handle(&ctx, open).await.unwrap();
+        let opened = ctx.game.lock().await.source_len();
+        for _ in 0..12 {
+            tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+            let state = source_follow::state(&ctx).expect("still followed");
+            let len = ctx.game.lock().await.source_len();
+            eprintln!(
+                "{:?}: source says {} moves, the game has {len}",
+                state.status, state.moves
+            );
+            assert_eq!(state.moves, len);
+        }
+        let session = ctx.game.lock().await;
+        assert!(session.source_len() >= opened);
+        let root = session.snapshot().info;
+        eprintln!(
+            "opened at {opened}, now {}; root {root:?}",
+            session.source_len()
+        );
+    }
+
     #[tokio::test]
     #[ignore = "release performance budget"]
     async fn tree_payload_for_ten_thousand_nodes_is_fast() {
