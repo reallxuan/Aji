@@ -46,6 +46,7 @@
     "gameIllegalMove": "This move is illegal.",
     "gameEndTryoutFirst": "End try-out before making this edit.",
     "gameNoSuchNode": "This node no longer exists.",
+    "gameSourceMove": "Moves from the live source cannot be changed.",
     "gameChanged": "The game changed while this request was in progress.",
     "gameLaterMovesIllegal": "This would make later moves illegal.",
     "gameEmpty": "The game has no moves to save.",
@@ -626,6 +627,7 @@
     },
     "endTryoutFirst": "End try-out first",
     "noSuchNode": "This node is no longer in the game.",
+    "sourceMove": "Moves from the live source cannot be changed",
     "illegalMove": {
       "occupied": "A stone already occupies that point.",
       "suicide": "That move is suicide.",

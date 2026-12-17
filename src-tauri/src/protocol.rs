@@ -740,6 +740,8 @@ pub enum ErrorCode {
     GameChanged,
     /// Moving the last move would make later moves illegal; `detail` is how many.
     GameLaterMovesIllegal,
+    /// The edit would change a move from the followed source.
+    GameSourceMove,
     FileReadFailed,
     FileWriteFailed,
     /// The file's name does not end in `.sgf`.

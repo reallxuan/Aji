@@ -46,6 +46,7 @@
     "gameIllegalMove": "此手不合法。",
     "gameEndTryoutFirst": "请先结束试下，再进行此编辑。",
     "gameNoSuchNode": "此节点已不存在。",
+    "gameSourceMove": "直播中的着法不能修改。",
     "gameChanged": "操作期间棋局已更改。",
     "gameLaterMovesIllegal": "这样会让后面的着手变得不合法。",
     "gameEmpty": "棋局里还没有着手，无可保存。",
@@ -626,6 +627,7 @@
     },
     "endTryoutFirst": "先结束试下",
     "noSuchNode": "这一步已不在棋谱中。",
+    "sourceMove": "直播中的着法不能修改",
     "illegalMove": {
       "occupied": "这里已经有棋子。",
       "suicide": "这一步会自杀。",

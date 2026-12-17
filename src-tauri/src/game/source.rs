@@ -8,7 +8,9 @@ use aji_core::game::{LineDiff, NodeId, Op, SourceLine, SourceStart, compare};
 use aji_core::sgf::SgfProp;
 use aji_core::{Color, Move};
 
-use super::GameSession;
+use aji_core::game::Edit;
+
+use super::{GameSession, Refusal};
 
 /// What the session knows of the moves a source gave it.
 #[derive(Debug, Default)]
@@ -132,6 +134,7 @@ impl GameSession {
         } else {
             self.source_moves.unseen += added;
         }
+        self.keep_cursor_on_line();
         self.refresh_line(false);
         self.tree_revision += 1;
         self.revision += 1;
@@ -193,6 +196,132 @@ impl GameSession {
         self.game.apply_op(&Op::SetProps { node: root, props });
         self.source_moves.result = Some((prop, self.history.newest_id()));
         self.revision += 1;
+    }
+
+    /// Replays one history entry's operations around the source's moves (design section 3):
+    /// an entry recorded before a node became a source move neither detaches nor re-attaches
+    /// it, the source moves it predates go back to first place, and a result the source wrote
+    /// after it stays on the root. Returns whether the tree changed beyond the entry's own ops.
+    pub(super) fn replay(&mut self, ops: &[Op], entry: u64) -> bool {
+        let predates = |since: &HashMap<NodeId, u64>, node: NodeId| {
+            since.get(&node).is_some_and(|&at| entry <= at)
+        };
+        let root = self.game.root();
+        let mut root_props = false;
+        let mut adapted = false;
+        for op in ops {
+            let mut op = op.clone();
+            match op {
+                Op::Attach { node, .. } | Op::Detach { node }
+                    if predates(&self.source_moves.since, node) =>
+                {
+                    adapted = true;
+                    continue;
+                }
+                // An op skipped before this one can leave fewer children than the entry saw.
+                Op::Attach {
+                    parent,
+                    ref mut index,
+                    ..
+                } => *index = (*index).min(self.game.children(parent).len()),
+                // A source move never turns back into a try-out move.
+                Op::SetTryout { node, on: true }
+                    if self.source_moves.nodes.contains(&node)
+                        && predates(&self.source_moves.since, node) =>
+                {
+                    adapted = true;
+                    continue;
+                }
+                // Nor does it lose the move the source played: its comment and marks may change.
+                Op::SetProps {
+                    node,
+                    ref mut props,
+                } if self.source_moves.nodes.contains(&node)
+                    && predates(&self.source_moves.since, node) =>
+                {
+                    let played: Vec<SgfProp> = self
+                        .game
+                        .sgf(node)
+                        .props
+                        .iter()
+                        .filter(|p| p.id == "B" || p.id == "W")
+                        .cloned()
+                        .collect();
+                    props.retain(|p| p.id != "B" && p.id != "W");
+                    props.splice(0..0, played);
+                    adapted = true;
+                }
+                Op::SetProps { node, .. } if node == root => root_props = true,
+                _ => {}
+            }
+            self.game.apply_op(&op);
+        }
+        for node in self.source_moves.nodes.clone() {
+            if predates(&self.source_moves.since, node) {
+                let first = self
+                    .game
+                    .parent(node)
+                    .and_then(|p| self.game.children(p).first().copied());
+                if first != Some(node) {
+                    self.put_first(node);
+                    adapted = true;
+                }
+            }
+        }
+        if root_props
+            && let Some((prop, at)) = self.source_moves.result.clone()
+            && entry <= at
+            && self.game.sgf(root).get("RE") != Some(&prop)
+        {
+            let mut props = self.game.sgf(root).props.clone();
+            props.retain(|p| p.id != "RE");
+            props.push(prop);
+            self.game.apply_op(&Op::SetProps { node: root, props });
+            adapted = true;
+        }
+        adapted
+    }
+
+    /// Refuses, while following, an edit that would change the source's line (L8).
+    pub(super) fn check_source(&self, edit: &Edit) -> Result<(), Refusal> {
+        let Some(tip) = self.source_tip().filter(|_| self.source_moves.following) else {
+            return Ok(());
+        };
+        let line: HashSet<NodeId> = self.game.path_to(tip).into_iter().collect();
+        let refused = match *edit {
+            Edit::Delete { node } => line.contains(&node),
+            Edit::InsertMove { at, .. }
+            | Edit::SetupStone { at, .. }
+            | Edit::MoveStone { at, .. }
+            | Edit::SetToPlay { at, .. } => line.contains(&at),
+            // Flattening makes a new root, wherever it is done.
+            Edit::Flatten { .. } => true,
+            Edit::MovePlay { node, .. } => line.contains(&node),
+            Edit::Promote { node } => self.game.path_to(node).windows(2).any(|pair| {
+                let first = self.game.children(pair[0]).first();
+                first != Some(&pair[1]) && first.is_some_and(|f| line.contains(f))
+            }),
+            Edit::MoveUp { node } => self.game.parent(node).is_some_and(|parent| {
+                let children = self.game.children(parent);
+                children.get(1) == Some(&node) && line.contains(&children[0])
+            }),
+            _ => false,
+        };
+        if refused {
+            Err(Refusal::SourceMove)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// A source move can take the first place past the tip, off the cursor's way: the tip
+    /// moves to the cursor so the selected line still holds it.
+    pub(super) fn keep_cursor_on_line(&mut self) {
+        if !self.game.line_through(self.tip).contains(&self.current)
+            && self.game.is_attached(self.current)
+        {
+            self.tip = self.current;
+        }
     }
 
     /// The owner reached the source tip: nothing is unseen any more.
@@ -394,6 +523,20 @@ mod tests {
     }
 
     #[test]
+    fn a_correction_under_a_cursor_past_the_tip_keeps_the_cursor() {
+        // Opening at the end leaves the tip at the root; stepping back keeps it there.
+        let mut s = followed(L5);
+        let fourth = main(&s, 4);
+        s.navigate(NavTarget::Previous);
+        assert_eq!(s.current_node(), fourth);
+        assert_eq!(s.tip, s.game.root());
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[cc];B[ee])"));
+        assert_eq!(s.current_node(), fourth);
+        assert_eq!(s.snapshot().node, fourth as u32);
+        assert!(s.current_line().contains(&fourth));
+    }
+
+    #[test]
     fn the_same_line_changes_no_revision() {
         let mut s = followed(L3);
         s.merge(&line(L5));
@@ -429,5 +572,429 @@ mod tests {
         assert_eq!(s.game.sgf(s.game.root()).first("RE"), Some("W+R"));
         assert_eq!(s.snapshot().info.result.as_deref(), Some("W+R"));
         assert!(!s.changed());
+    }
+
+    fn undo_redo_undo(s: &mut GameSession) {
+        assert!(s.undo());
+        assert!(s.redo());
+        assert!(s.undo());
+    }
+
+    #[test]
+    fn undoing_an_owners_move_the_source_adopted_keeps_it() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "dd");
+        let owners = s.current_node();
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        assert_eq!(s.source_tip(), Some(owners));
+        assert!(s.undo());
+        assert!(s.game.is_attached(owners));
+        assert_eq!(s.game.children(tip), [owners]);
+        assert!(s.redo());
+        assert_eq!(s.game.children(tip), [owners]);
+        assert!(s.undo());
+        assert_eq!(s.game.children(tip), [owners]);
+    }
+
+    #[test]
+    fn undoing_an_owners_first_variation_keeps_the_source_move_first() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "qq");
+        let variation = s.current_node();
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        let source = s.source_tip().unwrap();
+        assert_eq!(s.game.children(tip), [source, variation]);
+        assert!(s.undo());
+        assert_eq!(s.game.children(tip), [source]);
+        assert!(s.redo());
+        assert_eq!(s.game.children(tip), [source, variation]);
+    }
+
+    #[test]
+    fn undoing_a_reorder_saved_before_a_source_move_joined_does_not_panic() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "qq");
+        let a = s.current_node();
+        go(&mut s, tip);
+        play(&mut s, "rr");
+        let b = s.current_node();
+        go(&mut s, tip);
+        assert!(s.edit(SessionEdit::MoveUp { node: b as u32 }).unwrap());
+        assert_eq!(s.game.children(tip), [b, a]);
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        let source = s.source_tip().unwrap();
+        undo_redo_undo(&mut s);
+        assert_eq!(s.game.children(tip), [source, a, b]);
+    }
+
+    #[test]
+    fn undoing_a_deletion_of_the_first_child_keeps_the_source_move_first() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "qq");
+        let variation = s.current_node();
+        assert!(
+            s.edit(SessionEdit::DeleteFrom {
+                node: variation as u32
+            })
+            .unwrap()
+        );
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        let source = s.source_tip().unwrap();
+        assert!(s.undo());
+        assert_eq!(s.game.children(tip), [source, variation]);
+        assert!(s.redo());
+        assert_eq!(s.game.children(tip), [source]);
+        assert!(s.undo());
+        assert_eq!(s.game.children(tip), [source, variation]);
+    }
+
+    #[test]
+    fn undoing_an_info_edit_keeps_the_sources_result() {
+        let mut s = followed(L3);
+        let edit = SessionEdit::SetInfo {
+            field: InfoField::Black,
+            value: Some("me".into()),
+        };
+        assert!(s.edit(edit).unwrap());
+        s.write_result("W+R");
+        assert!(s.undo());
+        let root = s.game.root();
+        assert_eq!(s.game.sgf(root).first("RE"), Some("W+R"));
+        assert_eq!(s.game.sgf(root).first("PB"), None);
+        assert!(s.redo());
+        assert_eq!(s.game.sgf(root).first("RE"), Some("W+R"));
+        assert_eq!(s.game.sgf(root).first("PB"), Some("me"));
+    }
+
+    #[test]
+    fn edits_after_a_stop_undo_as_usual() {
+        let mut s = followed(L5);
+        s.end_source();
+        let (fourth, fifth) = (main(&s, 4), main(&s, 5));
+        assert!(
+            s.edit(SessionEdit::DeleteFrom { node: fifth as u32 })
+                .unwrap()
+        );
+        assert!(s.game.children(fourth).is_empty());
+        assert!(s.undo());
+        assert_eq!(s.game.children(fourth), [fifth]);
+        assert!(s.redo());
+        assert!(s.game.children(fourth).is_empty());
+    }
+
+    #[test]
+    fn source_moves_resist_edits_while_following() {
+        let mut s = followed(L5);
+        let (second, third) = (main(&s, 2), main(&s, 3));
+        let refused = |s: &mut GameSession, edit: SessionEdit| {
+            assert_eq!(s.edit(edit.clone()), Err(Refusal::SourceMove), "{edit:?}");
+        };
+        refused(&mut s, SessionEdit::DeleteFrom { node: third as u32 });
+        go(&mut s, second);
+        refused(
+            &mut s,
+            SessionEdit::InsertMove {
+                color: Color::White,
+                mv: Move::Play(pt("qq")),
+            },
+        );
+        refused(
+            &mut s,
+            SessionEdit::MoveLastMove {
+                to: pt("qq"),
+                allow_illegal: true,
+            },
+        );
+        refused(
+            &mut s,
+            SessionEdit::SetupStone {
+                point: pt("qq"),
+                stone: Some(Color::Black),
+            },
+        );
+        refused(
+            &mut s,
+            SessionEdit::MoveStone {
+                from: pt("pd"),
+                to: pt("qq"),
+            },
+        );
+        refused(
+            &mut s,
+            SessionEdit::SetToPlay {
+                color: Color::White,
+            },
+        );
+        refused(&mut s, SessionEdit::Flatten);
+        let root = s.game.root();
+        go(&mut s, root);
+        refused(
+            &mut s,
+            SessionEdit::SetupStone {
+                point: pt("qq"),
+                stone: Some(Color::Black),
+            },
+        );
+        // A variation off move 2 may not move ahead of move 3.
+        go(&mut s, second);
+        play(&mut s, "qq");
+        let variation = s.current_node();
+        refused(
+            &mut s,
+            SessionEdit::Promote {
+                node: variation as u32,
+            },
+        );
+        refused(
+            &mut s,
+            SessionEdit::MoveUp {
+                node: variation as u32,
+            },
+        );
+        // Comments, marks, variations and try-out are the owner's.
+        assert!(
+            s.edit(SessionEdit::SetComment {
+                node: third as u32,
+                text: Some("x".into())
+            })
+            .unwrap()
+        );
+        assert!(
+            s.edit(SessionEdit::SetMark {
+                node: third as u32,
+                point: pt("aa"),
+                mark: Some(Mark::Circle)
+            })
+            .unwrap()
+        );
+        assert!(
+            s.edit(SessionEdit::DeleteFrom {
+                node: variation as u32
+            })
+            .unwrap()
+        );
+        go(&mut s, third);
+        assert!(s.edit(SessionEdit::TryoutStart).unwrap());
+        play(&mut s, "rr");
+        assert!(s.edit(SessionEdit::TryoutEnd).unwrap());
+        // After the follow, the same edits are the owner's too.
+        s.end_source();
+        assert!(
+            s.edit(SessionEdit::DeleteFrom { node: third as u32 })
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn redoing_an_insert_whose_moved_child_the_source_adopted_does_not_panic() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "dd");
+        let a = s.current_node();
+        play(&mut s, "qq");
+        go(&mut s, a);
+        play(&mut s, "rr");
+        go(&mut s, a);
+        let insert = SessionEdit::InsertMove {
+            color: Color::Black,
+            mv: Move::Play(pt("ss")),
+        };
+        assert!(s.edit(insert).unwrap());
+        assert!(s.undo());
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd];B[qq])"));
+        assert!(s.redo());
+        assert!(source_line_is_whole(&s));
+        assert_eq!(s.game.children(tip)[0], a);
+    }
+
+    #[test]
+    fn undoing_a_kept_try_out_the_source_adopted_keeps_it_a_source_move() {
+        let mut s = followed(L3);
+        assert!(s.edit(SessionEdit::TryoutStart).unwrap());
+        play(&mut s, "dd");
+        let kept = s.current_node();
+        assert!(
+            s.edit(SessionEdit::TryoutKeep { node: kept as u32 })
+                .unwrap()
+        );
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        assert_eq!(s.source_tip(), Some(kept));
+        while s.undo() {}
+        assert!(!s.game.is_tryout(kept));
+        let _ = s.edit(SessionEdit::TryoutEnd);
+        assert!(s.game.is_attached(kept));
+        assert!(source_line_is_whole(&s));
+    }
+
+    #[test]
+    fn flatten_anywhere_is_refused_while_following() {
+        let mut s = followed(L3);
+        play(&mut s, "dd");
+        play(&mut s, "qq");
+        assert_eq!(s.edit(SessionEdit::Flatten), Err(Refusal::SourceMove));
+    }
+
+    #[test]
+    fn undoing_a_moved_move_the_source_adopted_keeps_the_sources_move() {
+        let mut s = followed(L3);
+        play(&mut s, "dd");
+        let owners = s.current_node();
+        let moved = SessionEdit::MoveLastMove {
+            to: pt("ee"),
+            allow_illegal: false,
+        };
+        assert!(s.edit(moved).unwrap());
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[ee])"));
+        assert_eq!(s.source_tip(), Some(owners));
+        assert!(s.undo());
+        let played = Some((Color::White, Move::Play(pt("ee"))));
+        assert_eq!(s.game.recorded_move(owners), Ok(played));
+        let merged = s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[ee])"));
+        assert_eq!(merged.diff, LineDiff::Same);
+    }
+
+    #[test]
+    fn reaching_the_tip_by_playing_its_move_clears_the_unseen_count() {
+        let mut s = followed(L3);
+        let node = main(&s, 2);
+        go(&mut s, node);
+        s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];W[dd])"));
+        assert_eq!(s.unseen(), 1);
+        play(&mut s, "pp");
+        play(&mut s, "dd");
+        assert_eq!(s.current_node(), s.source_tip().unwrap());
+        assert_eq!(s.unseen(), 0);
+    }
+
+    /// Every source move is in the game and on its main line, in order.
+    fn source_line_is_whole(s: &GameSession) -> bool {
+        let nodes = &s.source_moves.nodes;
+        let on_main: Vec<NodeId> = s
+            .game
+            .main_line()
+            .iter()
+            .copied()
+            .filter(|id| nodes.contains(id))
+            .collect();
+        nodes
+            .iter()
+            .all(|&id| s.game.is_attached(id) && !s.game.is_tryout(id))
+            && on_main == *nodes
+    }
+
+    #[test]
+    fn random_merges_edits_and_undos_keep_the_source_line_whole() {
+        for seed in 1..=50u64 {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut next = move |n: usize| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state % n as u64) as usize
+            };
+            let mut s = followed(L3);
+            let mut moves = line(L3).moves;
+            for step in 0..200 {
+                let point = Point {
+                    x: next(19) as u8,
+                    y: next(19) as u8,
+                };
+                let ids: Vec<NodeId> = s.tree().nodes.iter().map(|t| t.id as NodeId).collect();
+                let node = ids[next(ids.len())];
+                match next(17) {
+                    11 => {
+                        go(&mut s, node);
+                        let mv = Move::Play(point);
+                        let _ = s.edit(SessionEdit::InsertMove {
+                            color: Color::Black,
+                            mv,
+                        });
+                    }
+                    12 => {
+                        go(&mut s, node);
+                        let _ = s.edit(SessionEdit::Flatten);
+                    }
+                    13 => {
+                        let _ = s.edit(SessionEdit::TryoutKeep { node: node as u32 });
+                    }
+                    14 => {
+                        go(&mut s, node);
+                        let edit = SessionEdit::MoveLastMove {
+                            to: point,
+                            allow_illegal: true,
+                        };
+                        let _ = s.edit(edit);
+                    }
+                    15 => {
+                        let _ = s.edit(SessionEdit::Promote { node: node as u32 });
+                    }
+                    16 => {
+                        let _ = s.edit(SessionEdit::DeleteBranch { node: node as u32 });
+                    }
+                    0 | 1 => {
+                        let color = if moves.len().is_multiple_of(2) {
+                            Color::Black
+                        } else {
+                            Color::White
+                        };
+                        moves.push((color, Move::Play(point)));
+                    }
+                    2 if !moves.is_empty() => {
+                        let k = next(moves.len());
+                        moves.truncate(k);
+                        let color = if k.is_multiple_of(2) {
+                            Color::Black
+                        } else {
+                            Color::White
+                        };
+                        moves.push((color, Move::Play(point)));
+                    }
+                    3 => moves.truncate(next(moves.len() + 1)),
+                    4 => {
+                        go(&mut s, node);
+                        let _ = s.edit(SessionEdit::Play {
+                            mv: Move::Play(point),
+                        });
+                    }
+                    5 => {
+                        let _ = s.edit(SessionEdit::DeleteFrom { node: node as u32 });
+                    }
+                    6 => {
+                        let _ = s.edit(SessionEdit::MoveUp { node: node as u32 });
+                    }
+                    7 => {
+                        let edit = match s.tryout {
+                            None => SessionEdit::TryoutStart,
+                            Some(_) => SessionEdit::TryoutEnd,
+                        };
+                        let _ = s.edit(edit);
+                    }
+                    8 => {
+                        s.undo();
+                    }
+                    9 => {
+                        s.redo();
+                    }
+                    10 => {
+                        let text = Some(format!("{step}"));
+                        let _ = s.edit(SessionEdit::SetComment {
+                            node: node as u32,
+                            text,
+                        });
+                    }
+                    _ => {}
+                }
+                let start = line(L3).start;
+                s.merge(&SourceLine {
+                    start,
+                    moves: moves.clone(),
+                });
+                assert!(source_line_is_whole(&s), "seed {seed}, step {step}");
+            }
+        }
     }
 }

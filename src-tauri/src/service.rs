@@ -544,6 +544,10 @@ impl From<Refusal> for ProtocolError {
                 }
             }
             Refusal::EndTryoutFirst => error(ErrorCode::GameEndTryoutFirst, "end try-out first"),
+            Refusal::SourceMove => error(
+                ErrorCode::GameSourceMove,
+                "moves from the followed source cannot be changed",
+            ),
             Refusal::NoSuchNode => error(ErrorCode::GameNoSuchNode, "no such node"),
             Refusal::InvalidRules => error(ErrorCode::Internal, "komi out of range"),
             Refusal::LaterMovesIllegal(count) => ProtocolError {
