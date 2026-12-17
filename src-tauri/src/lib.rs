@@ -1,4 +1,5 @@
 pub mod follow;
+pub mod fox_sync;
 pub mod game;
 pub mod history;
 mod ipc;

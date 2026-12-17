@@ -20,6 +20,8 @@ function follow(over: Partial<FollowState> = {}): FollowState {
     lastFetchMs: NOW - 2000,
     nextFetchMs: NOW + 3000,
     error: null,
+    waiting: 0,
+    title: null,
     ...over,
   };
 }

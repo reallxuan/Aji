@@ -32,7 +32,7 @@ use crate::settings::{
     update_settings,
 };
 use crate::source_follow::{self, FollowInfo, StopReason, YikeLine};
-use crate::{follow, lizzie};
+use crate::{follow, fox_sync, lizzie};
 
 /// Facts about this installation, and the services, that requests may need.
 #[derive(Clone)]
@@ -165,6 +165,7 @@ pub async fn handle(ctx: &AppContext, request: Request) -> Result<Response, Prot
             version: ctx.version.clone(),
             os: ctx.os,
             arch: ctx.arch.clone(),
+            board_sync: cfg!(windows) || fox_replay(ctx).is_some(),
         })),
         Request::EngineStatus => {
             let status = ctx.engine.status();
@@ -365,6 +366,49 @@ pub async fn handle(ctx: &AppContext, request: Request) -> Result<Response, Prot
         Request::FollowState => Ok(Response::FollowState {
             state: source_follow::state(ctx),
         }),
+        Request::SyncWindows => {
+            let replay = fox_replay(ctx).map(|(folder, _)| folder);
+            Ok(Response::SyncWindows {
+                windows: fox_sync::windows(replay.as_deref()),
+            })
+        }
+        Request::SyncStart {
+            expected_revision,
+            window,
+            note,
+        } => return sync_start(ctx, &window, expected_revision, note).await,
+        Request::SyncKeepBehind { always } => {
+            let fox = source_follow::lock(ctx)
+                .fox
+                .as_ref()
+                .map(|fox| (Arc::clone(&fox.control), Arc::clone(&fox.keep_behind)));
+            if let Some((control, keep_behind)) = fox {
+                if always {
+                    keep_behind.store(true, std::sync::atomic::Ordering::Release);
+                }
+                control
+                    .keep_behind()
+                    .map_err(|e| error(ErrorCode::SyncNoWindow, e))?;
+            }
+            if always {
+                let mut ui = ui_settings(ctx);
+                ui.fox_keep_behind = true;
+                save_ui_settings(&ctx.settings_path, &ui)
+                    .map_err(|e| error(ErrorCode::Internal, e.to_string()))?;
+                ctx.events.emit(AppEvent::SettingsChanged { settings: ui });
+            }
+            Ok(Response::Ok)
+        }
+        Request::SyncReopen { expected_revision } => {
+            let fox = source_follow::lock(ctx)
+                .fox
+                .as_ref()
+                .map(|fox| (fox.window.clone(), fox.note.clone()));
+            let Some((window, note)) = fox else {
+                return Err(error(ErrorCode::SyncNoWindow, "no Fox window is followed"));
+            };
+            return sync_start(ctx, &window, expected_revision, note).await;
+        }
         Request::LiveHistoryOpen {
             gid,
             expected_revision,
@@ -886,8 +930,125 @@ async fn live_open(
             room: room.to_string(),
             link: aji_live::yike::room_link(&room),
         };
-        source_follow::start(ctx, Arc::new(source), info, status).await;
+        let revision = match &reply {
+            Response::Game { snapshot, .. } => snapshot.game_revision,
+            _ => ctx.game.lock().await.game_revision,
+        };
+        source_follow::start(ctx, Arc::new(source), info, status, revision).await;
     }
+    Ok(reply)
+}
+
+/// The recording the settings replay as a Fox window, with its speed.
+fn fox_replay(ctx: &AppContext) -> Option<(PathBuf, f64)> {
+    load_settings(&ctx.settings_path)
+        .ok()?
+        .dev_fox_replay
+        .map(|replay| (replay.folder, replay.speed))
+}
+
+/// Opens the game a Fox window shows and follows it (board sync design, section 5): the first
+/// position the tracker accepts becomes the root, and the window's moves follow.
+async fn sync_start(
+    ctx: &AppContext,
+    window: &str,
+    expected_revision: Option<u64>,
+    note: Option<String>,
+) -> Result<Response, ProtocolError> {
+    let ui = ui_settings(ctx);
+    if !ui.board_sync {
+        return Err(error(ErrorCode::SyncOff, "board sync is off"));
+    }
+    let (sender, mut updates) = mpsc::channel(64);
+    let keep_behind = Arc::new(std::sync::atomic::AtomicBool::new(ui.fox_keep_behind));
+    let spawned = fox_sync::spawn(window, fox_replay(ctx), Arc::clone(&keep_behind), sender);
+    let (on_stop, control) =
+        spawned.ok_or_else(|| error(ErrorCode::SyncNoWindow, "no such Fox window"))?;
+    // The first line, or the last thing the window said while there was none.
+    let mut last = None;
+    let first = tokio::time::timeout(std::time::Duration::from_secs(3), async {
+        while let Some(update) = updates.recv().await {
+            if update.line.is_some() {
+                return Some(update);
+            }
+            last = Some(update);
+        }
+        None
+    })
+    .await
+    .ok()
+    .flatten();
+    let Some(first) = first else {
+        on_stop();
+        return Err(match last {
+            Some(u) if u.status == FollowStatus::Minimised => {
+                error(ErrorCode::SyncMinimised, "the Fox window is minimised")
+            }
+            Some(u) if u.held => error(
+                ErrorCode::SyncWaiting,
+                "whose turn it is shows with the next move",
+            ),
+            _ => error(
+                ErrorCode::SyncUnreadable,
+                "the Fox window's board could not be read",
+            ),
+        });
+    };
+    let line = first.line.expect("a line");
+    let room = first
+        .title
+        .as_deref()
+        .and_then(aji_sync::title::parse)
+        .and_then(|title| match title {
+            aji_sync::FoxTitle::Room { room, .. } => Some(room),
+            aji_sync::FoxTitle::Record { .. } => None,
+        })
+        .unwrap_or_default();
+    let sgf = fox_sync::start_sgf(&line.start, note.as_deref());
+    let mut session = match GameSession::open(
+        &format!("fox-{}.sgf", room.trim_end_matches('号')),
+        sgf.as_bytes(),
+        ui.default_rules,
+    ) {
+        Ok(session) => session,
+        Err(e) => {
+            on_stop();
+            return Err(e.into());
+        }
+    };
+    session.begin_source_with(true);
+    session.merge(&line);
+    let reply = match install_game(
+        ctx,
+        session,
+        Vec::new(),
+        expected_revision,
+        ui.analyse_on_open.then_some(ui.job_options),
+    )
+    .await
+    {
+        Ok(reply) => reply,
+        Err(e) => {
+            on_stop();
+            return Err(e);
+        }
+    };
+    let revision = match &reply {
+        Response::Game { snapshot, .. } => snapshot.game_revision,
+        _ => ctx.game.lock().await.game_revision,
+    };
+    let info = FollowInfo {
+        source: FollowSource::Fox,
+        room,
+        link: String::new(),
+    };
+    let fox = fox_sync::FoxFollow {
+        window: window.to_owned(),
+        note,
+        control,
+        keep_behind,
+    };
+    source_follow::start_stream(ctx, info, updates, on_stop, Some(fox), revision).await;
     Ok(reply)
 }
 
@@ -1410,7 +1571,15 @@ pub(crate) mod tests {
             room: "1".into(),
             link: "https://home.yikeweiqi.com/#/live/room/1".into(),
         };
-        source_follow::start(&ctx, Arc::new(Fixed(sgf)), info, FollowStatus::Live).await;
+        let revision = ctx.game.lock().await.game_revision;
+        source_follow::start(
+            &ctx,
+            Arc::new(Fixed(sgf)),
+            info,
+            FollowStatus::Live,
+            revision,
+        )
+        .await;
         (ctx, events)
     }
 
@@ -1476,6 +1645,232 @@ pub(crate) mod tests {
             .collect();
         assert_eq!(states, [None]);
         assert!(source_follow::state(&ctx).is_none());
+    }
+
+    /// A context in `dir` whose settings turn sync on and replay `recording`.
+    fn sync_ctx(dir: &Path, recording: &Path, on: bool) -> AppContext {
+        let ctx = ctx_in(dir, None);
+        std::fs::create_dir_all(ctx.settings_path.parent().unwrap()).unwrap();
+        let settings = serde_json::json!({
+            "boardSync": on,
+            "devFoxReplay": { "folder": recording, "speed": 50.0 },
+        });
+        std::fs::write(&ctx.settings_path, settings.to_string()).unwrap();
+        ctx
+    }
+
+    /// A recording whose title is Fox's and whose pictures could not be taken.
+    fn unreadable_recording(folder: &Path) {
+        let mut recorder = aji_sync::recording::Recorder::create(folder).unwrap();
+        for at_ms in [0, 1000] {
+            recorder
+                .add(aji_sync::recording::Sample {
+                    at_ms,
+                    step: "watch",
+                    method: aji_sync::recording::Method::Surface,
+                    window: aji_sync::recording::WindowState::Normal,
+                    title: "> [高级房1] > 7号对弈房 观战中[第12手] - 升降级",
+                    picture: Err(format!("no picture {at_ms}")),
+                })
+                .unwrap();
+        }
+        recorder.finish(60_000).unwrap();
+    }
+
+    #[tokio::test]
+    async fn sync_is_refused_while_the_setting_is_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        unreadable_recording(&recording);
+        let ctx = sync_ctx(dir.path(), &recording, false);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: fox_sync::REPLAY.into(),
+            note: None,
+        };
+        assert_eq!(
+            handle(&ctx, start).await.unwrap_err().code,
+            ErrorCode::SyncOff
+        );
+    }
+
+    #[tokio::test]
+    async fn sync_lists_the_replayed_window_and_says_it_can_sync() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        unreadable_recording(&recording);
+        let ctx = sync_ctx(dir.path(), &recording, true);
+        let Response::SyncWindows { windows } = handle(&ctx, Request::SyncWindows).await.unwrap()
+        else {
+            panic!("windows");
+        };
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, fox_sync::REPLAY);
+        assert!(windows[0].title.contains("7号对弈房"));
+        let Response::AppInfo(info) = handle(&ctx, Request::AppInfo).await.unwrap() else {
+            panic!("app info");
+        };
+        assert!(info.board_sync);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_unreadable_window_gives_sync_unreadable() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        unreadable_recording(&recording);
+        let ctx = sync_ctx(dir.path(), &recording, true);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: fox_sync::REPLAY.into(),
+            note: None,
+        };
+        let refused = handle(&ctx, start).await.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::SyncUnreadable);
+        assert!(source_follow::state(&ctx).is_none());
+    }
+
+    /// A recording of `window` states and Fox's title, written by the recorder as the probe does.
+    fn recording_of(
+        folder: &Path,
+        window: aji_sync::recording::WindowState,
+        picture: Option<&Path>,
+    ) {
+        let mut recorder = aji_sync::recording::Recorder::create(folder).unwrap();
+        let picture = picture.map(|p| aji_sync::Picture::load_png(p).unwrap());
+        for at_ms in [0, 1000] {
+            recorder
+                .add(aji_sync::recording::Sample {
+                    at_ms,
+                    step: "watch",
+                    method: aji_sync::recording::Method::Surface,
+                    window,
+                    title: "> [高级房1] > 7号对弈房 观战中[第58手] - 升降级",
+                    picture: picture.clone().ok_or_else(|| "minimised".to_owned()),
+                })
+                .unwrap();
+        }
+        recorder.finish(60_000).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_minimised_window_gives_sync_minimised() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        recording_of(
+            &recording,
+            aji_sync::recording::WindowState::Minimised,
+            None,
+        );
+        let ctx = sync_ctx(dir.path(), &recording, true);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: fox_sync::REPLAY.into(),
+            note: None,
+        };
+        assert_eq!(
+            handle(&ctx, start).await.unwrap_err().code,
+            ErrorCode::SyncMinimised
+        );
+    }
+
+    /// Aji's own drawing of the 58-move Samsung position stands for Fox's board.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn sync_starts_from_a_board_aji_can_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        let picture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../src/board/__screenshots__/samsung-58@1x.png");
+        recording_of(
+            &recording,
+            aji_sync::recording::WindowState::Normal,
+            Some(&picture),
+        );
+        let ctx = sync_ctx(dir.path(), &recording, true);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: fox_sync::REPLAY.into(),
+            note: Some("Synced from Fox".into()),
+        };
+        let reply = handle(&ctx, start).await.unwrap();
+        let Response::Game { snapshot, .. } = reply else {
+            panic!("a game");
+        };
+        assert_eq!(snapshot.comment.as_deref(), Some("Synced from Fox"));
+        assert!(snapshot.stones.iter().flatten().count() > 50);
+        let state = source_follow::state(&ctx).unwrap();
+        assert_eq!(state.source, FollowSource::Fox);
+        assert!(ctx.game.lock().await.is_following());
+        handle(&ctx, Request::FollowStop).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn keeping_fox_behind_always_is_saved_and_announced() {
+        let dir = tempfile::tempdir().unwrap();
+        let events = Arc::new(Recorded::default());
+        let ctx = ctx_events(dir.path(), None, events.clone());
+        handle(&ctx, Request::SyncKeepBehind { always: true })
+            .await
+            .unwrap();
+        assert!(
+            load_settings(&ctx.settings_path)
+                .unwrap()
+                .ui
+                .fox_keep_behind
+        );
+        assert!(events.take().iter().any(|e| matches!(
+            e,
+            AppEvent::SettingsChanged { settings } if settings.fox_keep_behind
+        )));
+    }
+
+    #[tokio::test]
+    async fn an_unknown_window_gives_sync_no_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let recording = dir.path().join("rec");
+        unreadable_recording(&recording);
+        let ctx = sync_ctx(dir.path(), &recording, true);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: "12345".into(),
+            note: None,
+        };
+        assert_eq!(
+            handle(&ctx, start).await.unwrap_err().code,
+            ErrorCode::SyncNoWindow
+        );
+    }
+
+    /// Syncs the owner's private recordings end to end, when `AJI_FOX_RECORDINGS` names them.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_real_recording_syncs_into_a_game() {
+        let Some(root) = std::env::var_os("AJI_FOX_RECORDINGS") else {
+            return;
+        };
+        let folder = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.join("recording.jsonl").exists())
+            .min()
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = sync_ctx(dir.path(), &folder, true);
+        let start = Request::SyncStart {
+            expected_revision: None,
+            window: fox_sync::REPLAY.into(),
+            note: Some("Synced from Fox".into()),
+        };
+        handle(&ctx, start).await.unwrap();
+        for _ in 0..40 {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
+        let session = ctx.game.lock().await;
+        println!(
+            "synced {} steps from {}",
+            session.source_len(),
+            folder.display()
+        );
+        assert!(session.source_len() > 0);
+        assert!(session.changed());
     }
 
     #[tokio::test]
@@ -2013,6 +2408,7 @@ pub(crate) mod tests {
                 version: "0.1.0".into(),
                 os: OsKind::Macos,
                 arch: "aarch64".into(),
+                board_sync: false,
             }))
         );
     }

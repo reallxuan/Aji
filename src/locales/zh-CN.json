@@ -63,7 +63,12 @@
     "liveKeyRejected": "弈客拒绝了其网页客户端里的密钥，可能客户端已经更新，请稍后再试。",
     "liveUnavailable": "弈客没有回应，请稍后再试。",
     "liveNoGame": "没有找到这盘棋的棋谱。",
-    "liveNoPlayer": "弈客的棋手库里没有这个棋手。"
+    "liveNoPlayer": "弈客的棋手库里没有这个棋手。",
+    "syncOff": "棋盘同步已关闭，请在设置中打开。",
+    "syncNoWindow": "这个野狐窗口已经不在了。",
+    "syncUnreadable": "Aji 读不出这个野狐窗口里的棋盘。",
+    "syncMinimised": "野狐已最小化，请先恢复它的窗口，再选择同步野狐。",
+    "syncWaiting": "暂时看不出轮到谁下，请在下一手之后再试。"
   },
   "engine": {
     "state": {
@@ -942,12 +947,20 @@
     "allBranches": "所有分支"
   },
   "follow": {
+    "waitingMoves_one": "{{count}} 手待同步",
+    "waitingMoves_other": "{{count}} 手待同步",
+    "lastGood": "停在第 {{n}} 手",
+    "newGameDetail": "当前对局已保留",
     "status": {
       "live": "直播中",
       "upcoming": "未开始",
       "failing": "连接失败",
       "finished": "已结束",
-      "otherGame": "已停止跟随"
+      "otherGame": "已停止跟随",
+      "minimised": "野狐已最小化",
+      "unreadable": "看不清棋盘",
+      "newGame": "野狐换了一盘棋",
+      "syncing": "同步野狐"
     },
     "move": "第 {{n}} 手",
     "moveUpdated": "第 {{n}} 手，{{s}} 秒前更新",

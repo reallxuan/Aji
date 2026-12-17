@@ -25,6 +25,7 @@ import type { ProfileSummary } from "./ProfileSummary";
 import type { Rejection } from "./Rejection";
 import type { RunningEngine } from "./RunningEngine";
 import type { ScoreView } from "./ScoreView";
+import type { SyncWindow } from "./SyncWindow";
 import type { TrendNode } from "./TrendNode";
 import type { UiSettings } from "./UiSettings";
 
@@ -87,4 +88,4 @@ total: number, games: Array<LiveHistoryGame>,
 /**
  * Whether the archive has more games after this page.
  */
-more: boolean, } | { "type": "followState", state: FollowState | null, } | { "type": "ok" };
+more: boolean, } | { "type": "followState", state: FollowState | null, } | { "type": "syncWindows", windows: Array<SyncWindow>, } | { "type": "ok" };

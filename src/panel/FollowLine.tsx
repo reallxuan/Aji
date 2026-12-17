@@ -13,6 +13,9 @@ const DOT: Record<FollowStatus, string> = {
   failing: 'bg-score',
   finished: 'bg-engine-ok',
   otherGame: 'bg-score',
+  minimised: 'bg-text-muted',
+  unreadable: 'bg-score',
+  newGame: 'bg-score',
 };
 
 /** The time now, once a second while `ticking`. */
@@ -77,6 +80,15 @@ export function FollowLine({ narrow = false }: { narrow?: boolean }) {
     case 'otherGame':
       detail = t('follow.otherGameDetail');
       break;
+    case 'minimised':
+      detail = t('follow.waitingMoves', { count: state.waiting });
+      break;
+    case 'unreadable':
+      detail = t('follow.lastGood', { n: state.moves });
+      break;
+    case 'newGame':
+      detail = t('follow.newGameDetail');
+      break;
   }
   const away = !ended && sourceTip !== null && node !== sourceTip;
   const stop = () => {
@@ -93,7 +105,9 @@ export function FollowLine({ narrow = false }: { narrow?: boolean }) {
     >
       <span className="flex items-center gap-1.5 font-medium whitespace-nowrap">
         <span aria-hidden className={`size-2 flex-none rounded-full ${DOT[state.status]}`} />
-        {t(`follow.status.${state.status}`)}
+        {state.source === 'fox' && state.status === 'live'
+          ? t('follow.status.syncing')
+          : t(`follow.status.${state.status}`)}
       </span>
       <span className="min-w-0 flex-1 truncate text-text-muted">{detail}</span>
       {unseen > 0 && !ended && (

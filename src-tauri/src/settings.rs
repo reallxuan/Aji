@@ -25,6 +25,8 @@ use crate::job::JobOptions;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Settings {
     pub dev_engine: Option<DevEngine>,
+    /// A recording "Sync Fox" replays in place of a window, on any system (development).
+    pub dev_fox_replay: Option<DevFoxReplay>,
     pub download_source: DownloadSource,
     /// The SHA-256 of each accepted licence text, to the RFC 3339 time it was accepted.
     pub accepted_licences: BTreeMap<String, String>,
@@ -102,6 +104,10 @@ pub struct UiSettings {
     pub save_analysis: bool,
     /// The whole-game analysis dialog's last options.
     pub job_options: JobOptions,
+    /// Board sync is on; it ships off (board sync design, section 9).
+    pub board_sync: bool,
+    /// A minimised Fox is kept behind the other windows without asking.
+    pub fox_keep_behind: bool,
 }
 
 impl Default for UiSettings {
@@ -119,8 +125,23 @@ impl Default for UiSettings {
             cache_cap_mb: 1024,
             save_analysis: false,
             job_options: JobOptions::default(),
+            board_sync: false,
+            fox_keep_behind: false,
         }
     }
+}
+
+/// A recording to replay as a Fox window, and how many times its pace.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevFoxReplay {
+    pub folder: PathBuf,
+    #[serde(default = "one")]
+    pub speed: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 /// The three files KataGo needs. All must be absolute in `settings.json`.
@@ -176,6 +197,7 @@ pub fn load_settings(path: &Path) -> Result<Settings, SettingsError> {
     let defaults = UiSettings::default();
     let settings = Settings {
         dev_engine: field(&map, "devEngine"),
+        dev_fox_replay: field(&map, "devFoxReplay"),
         download_source: field(&map, "downloadSource").unwrap_or_default(),
         accepted_licences: field(&map, "acceptedLicences").unwrap_or_default(),
         ui: UiSettings {
@@ -199,6 +221,8 @@ pub fn load_settings(path: &Path) -> Result<Settings, SettingsError> {
             job_options: field::<JobOptions>(&map, "jobOptions")
                 .filter(JobOptions::is_valid)
                 .unwrap_or(defaults.job_options),
+            board_sync: field(&map, "boardSync").unwrap_or(defaults.board_sync),
+            fox_keep_behind: field(&map, "foxKeepBehind").unwrap_or(defaults.fox_keep_behind),
         },
     };
     if let Some(dev) = &settings.dev_engine {
@@ -588,6 +612,8 @@ mod tests {
         assert_eq!(
             UiSettings::default(),
             UiSettings {
+                board_sync: false,
+                fox_keep_behind: false,
                 language: LanguagePreference::System,
                 theme: ThemePreference::System,
                 disc_lines: [DiscField::Winrate, DiscField::ScoreLead],
@@ -612,6 +638,8 @@ mod tests {
             r#"{"future":{"x":1},"downloadSource":{"kind":"direct"}}"#,
         );
         let ui = UiSettings {
+            board_sync: false,
+            fox_keep_behind: false,
             language: LanguagePreference::ZhCn,
             theme: ThemePreference::Dark,
             disc_lines: [DiscField::Winrate, DiscField::Visits],
@@ -654,6 +682,8 @@ mod tests {
     #[test]
     fn ui_settings_json_shape() {
         let ui = UiSettings {
+            board_sync: false,
+            fox_keep_behind: false,
             language: LanguagePreference::ZhCn,
             theme: ThemePreference::Dark,
             disc_lines: [DiscField::Winrate, DiscField::Visits],
@@ -674,6 +704,7 @@ mod tests {
                 "defaultRules":{"kind":"custom","komi":7.0,"scoring":"territory","details":null},
                 "showCoordinates":false,"perspective":"white","showNextMove":true,
                 "analyseOnOpen":false,"cacheCapMb":1024,"saveAnalysis":false,
+                "boardSync":false,"foxKeepBehind":false,
                 "jobOptions":{"scope":"line","range":{"kind":"whole"},"side":"both","visits":500,
                     "boost":{"on":true,"threshold":10.0,"visits":3000}}})
         );

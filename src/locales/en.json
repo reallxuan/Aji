@@ -63,7 +63,12 @@
     "liveKeyRejected": "Yike rejected the key from its web client. Its client may have changed; try again later.",
     "liveUnavailable": "Yike did not answer. Try again later.",
     "liveNoGame": "That game has no record.",
-    "liveNoPlayer": "That player is not in Yike's database."
+    "liveNoPlayer": "That player is not in Yike's database.",
+    "syncOff": "Board sync is off. Turn it on in Settings.",
+    "syncNoWindow": "That Fox window is gone.",
+    "syncUnreadable": "Aji cannot read the board in that Fox window.",
+    "syncMinimised": "Fox is minimised. Restore its window, then choose Sync Fox again.",
+    "syncWaiting": "Aji cannot tell whose turn it is yet. Try again after the next move."
   },
   "engine": {
     "state": {
@@ -942,12 +947,20 @@
     "allBranches": "All branches"
   },
   "follow": {
+    "waitingMoves_one": "{{count}} move waiting",
+    "waitingMoves_other": "{{count}} moves waiting",
+    "lastGood": "Last good move {{n}}",
+    "newGameDetail": "This game is kept",
     "status": {
       "live": "Live",
       "upcoming": "Upcoming",
       "failing": "Connection failed",
       "finished": "Finished",
-      "otherGame": "Following stopped"
+      "otherGame": "Following stopped",
+      "minimised": "Fox minimised",
+      "unreadable": "Cannot read the board",
+      "newGame": "Another game in Fox",
+      "syncing": "Syncing Fox"
     },
     "move": "Move {{n}}",
     "moveUpdated": "Move {{n}}, updated {{s}} s ago",

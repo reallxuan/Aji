@@ -431,6 +431,8 @@ export function scenarioTransport(
     showNextMove: true,
     analyseOnOpen: false,
     cacheCapMb: 1024,
+    boardSync: false,
+    foxKeepBehind: false,
     saveAnalysis: false,
     jobOptions: {
       scope: 'line',
@@ -823,6 +825,7 @@ export function scenarioTransport(
       case 'appInfo':
         return {
           type: 'appInfo',
+          boardSync: false,
           version: '0.1.0',
           os: hardware.os.kind,
           arch: hardware.os.arch,
@@ -1000,6 +1003,8 @@ export function scenarioTransport(
       // The scenarios follow no live game.
       case 'followState':
         return { type: 'followState', state: null };
+      case 'syncWindows':
+        return { type: 'syncWindows', windows: [] };
       case 'followStop':
       case 'followVisible':
         return { type: 'ok' };

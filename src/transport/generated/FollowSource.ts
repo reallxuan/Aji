@@ -3,4 +3,4 @@
 /**
  * Where a followed game comes from.
  */
-export type FollowSource = "yike";
+export type FollowSource = "yike" | "fox";

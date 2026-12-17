@@ -963,7 +963,12 @@ impl GameSession {
     }
 
     pub fn changed(&self) -> bool {
-        self.history.changed()
+        self.history.changed() || self.source_moves.unsaved
+    }
+
+    /// The file name the game was opened with, without `.sgf`.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     pub fn last_kept(&self) -> u64 {
@@ -973,6 +978,7 @@ impl GameSession {
     pub fn mark_saved(&mut self, id: u64, utf8: bool) -> bool {
         let changed = self.changed();
         self.history.mark_saved(id);
+        self.source_moves.unsaved = false;
         let updated = changed != self.changed() || self.source.needs_save_as;
         self.source.needs_save_as = false;
         if utf8 {

@@ -18,4 +18,12 @@ lastFetchMs: number | null,
 /**
  * Unix milliseconds of the next fetch; `null` once the follow ended.
  */
-nextFetchMs: number | null, error: ErrorCode | null, };
+nextFetchMs: number | null, error: ErrorCode | null, 
+/**
+ * Moves the source counts past the game, while Fox is minimised.
+ */
+waiting: number, 
+/**
+ * The Fox window's title, as Fox writes it.
+ */
+title: string | null, };

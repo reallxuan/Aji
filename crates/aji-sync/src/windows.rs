@@ -193,6 +193,11 @@ impl Drop for Scaling {
 impl GameWindow {
     /// The title of the window around the board that names its game: the nearest one that does,
     /// so a second game window is never mixed in. Else the title the user sees.
+    /// A name for the window that stays the same while it lives: its board window's handle.
+    pub fn id(&self) -> String {
+        self.board.to_string()
+    }
+
     pub fn title(&self) -> String {
         let mut window = handle(self.board);
         loop {

@@ -32,6 +32,10 @@ pub(super) struct SourceMoves {
     pub(super) unseen: u32,
     /// The result the source wrote on the root, with the newest history id at that time.
     pub(super) result: Option<(SgfProp, u64)>,
+    /// A source whose game cannot be fetched again (Fox): its moves make the game unsaved.
+    pub(super) unsaved_on_merge: bool,
+    /// Source moves arrived since the last save, for such a source.
+    pub(super) unsaved: bool,
 }
 
 /// What a merge did.
@@ -46,6 +50,13 @@ impl GameSession {
     /// Makes the opened game's main line the source's line. Called right after a followed
     /// record is installed.
     pub fn begin_source(&mut self) {
+        self.begin_source_with(false);
+    }
+
+    /// As `begin_source`; with `unsaved_on_merge`, every merge that adds a step makes the game
+    /// unsaved (board sync design, section 5).
+    pub fn begin_source_with(&mut self, unsaved_on_merge: bool) {
+        self.source_moves.unsaved_on_merge = unsaved_on_merge;
         let line = SourceLine::of_game(&self.game);
         let since = self.history.newest_id();
         let nodes: Vec<NodeId> = self.game.main_line()[1..]
@@ -135,6 +146,9 @@ impl GameSession {
             self.source_moves.unseen = 0;
         } else {
             self.source_moves.unseen += added;
+        }
+        if added > 0 && self.source_moves.unsaved_on_merge {
+            self.source_moves.unsaved = true;
         }
         self.keep_cursor_on_line();
         self.refresh_line(false);

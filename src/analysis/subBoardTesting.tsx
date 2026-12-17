@@ -50,7 +50,7 @@ export function subBoardHarness(answer?: (request: Request) => Response | undefi
         },
       };
     if (request.type === 'appInfo')
-      return { type: 'appInfo', version: '0.1.0', os: 'macos', arch: 'aarch64' };
+      return { type: 'appInfo', version: '0.1.0', os: 'macos', arch: 'aarch64', boardSync: false };
     return { type: 'ok' };
   });
   const engine = createEngineStore();

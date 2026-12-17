@@ -42,7 +42,13 @@ export function renderWithGame(
     const answered = options.answer?.(request);
     if (answered) return answered;
     if (request.type === 'appInfo')
-      return { type: 'appInfo', version: '0.1.0', os: options.os ?? 'macos', arch: 'aarch64' };
+      return {
+        type: 'appInfo',
+        version: '0.1.0',
+        os: options.os ?? 'macos',
+        arch: 'aarch64',
+        boardSync: false,
+      };
     return {
       type: 'game',
       snapshot: makeSnapshot({ ...(useGameStore.getState().snapshot ?? {}), revision: ++revision }),

@@ -565,6 +565,8 @@ it('marks the room being followed', async () => {
       lastFetchMs: null,
       nextFetchMs: null,
       error: null,
+      waiting: 0,
+      title: null,
     },
   });
   mount((request) =>

@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 aji-core = { path = "../crates/aji-core" }
 aji-engine = { path = "../crates/aji-engine" }
 aji-live = { path = "../crates/aji-live" }
+aji-sync = { path = "../crates/aji-sync" }
 aji-manager = { path = "../crates/aji-manager" }
 tokio = { version = "1.54.1", features = ["rt", "sync", "time"] }
 tauri = { version = "2", features = ["image-png"] }

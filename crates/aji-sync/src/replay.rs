@@ -3,7 +3,7 @@
 //! recorded time, as the capture loop looks at the window.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::picture::Picture;
 use crate::read::{Reading, read_board};
@@ -19,18 +19,19 @@ struct Shown {
     step: String,
     window: WindowState,
     title: String,
-    reading: Result<Reading, String>,
+    picture: Option<String>,
+    error: Option<String>,
 }
 
-/// A recording, read once.
+/// A recording. Pictures are read when the replay reaches them, each once.
 pub struct Replay {
+    folder: PathBuf,
     shown: Vec<Shown>,
     end_ms: u64,
 }
 
 impl Replay {
-    /// Reads a recording's `surface` entries, or another method's when it has none, and reads
-    /// every picture once.
+    /// Reads a recording's `surface` entries, or another method's when it has none.
     pub fn open(folder: &Path) -> io::Result<Replay> {
         let entries = load(folder)?;
         let method = if entries.iter().any(|e| e.method == Method::Surface) {
@@ -39,38 +40,39 @@ impl Replay {
             entries.first().map_or(Method::Surface, |e| e.method)
         };
         let end_ms = entries.iter().map(|e| e.at_ms).max().unwrap_or(0);
-        let mut shown = Vec::new();
-        let mut cache: Option<(String, Result<Reading, String>)> = None;
-        for entry in entries.into_iter().filter(|e| e.method == method) {
-            if entry.step == END {
-                continue;
-            }
-            let reading = Self::reading(folder, &entry, &mut cache);
-            shown.push(Shown {
+        let shown = entries
+            .into_iter()
+            .filter(|e| e.method == method && e.step != END)
+            .map(|entry: Entry| Shown {
                 at_ms: entry.at_ms,
                 step: entry.step,
                 window: entry.window,
                 title: entry.title,
-                reading,
-            });
-        }
-        Ok(Replay { shown, end_ms })
+                picture: entry.picture,
+                error: entry.error,
+            })
+            .collect();
+        Ok(Replay {
+            folder: folder.to_owned(),
+            shown,
+            end_ms,
+        })
     }
 
     fn reading(
-        folder: &Path,
-        entry: &Entry,
+        &self,
+        shown: &Shown,
         cache: &mut Option<(String, Result<Reading, String>)>,
     ) -> Result<Reading, String> {
-        let Some(name) = &entry.picture else {
-            return Err(entry.error.clone().unwrap_or_else(|| "no picture".into()));
+        let Some(name) = &shown.picture else {
+            return Err(shown.error.clone().unwrap_or_else(|| "no picture".into()));
         };
-        if let Some((cached, reading)) = cache
+        if let Some((cached, reading)) = cache.as_ref()
             && cached == name
         {
             return reading.clone();
         }
-        let reading = Picture::load_png(&folder.join(name))
+        let reading = Picture::load_png(&self.folder.join(name))
             .map_err(|e| e.to_string())
             .and_then(|picture| {
                 read_board(&picture)
@@ -90,6 +92,7 @@ impl Replay {
     pub fn timeline(&self) -> impl Iterator<Item = (&str, Sample)> + '_ {
         let start = self.shown.first().map_or(0, |s| s.at_ms);
         let mut at = 0;
+        let mut cache = None;
         (start..self.end_ms)
             .step_by(TICK_MS as usize)
             .filter_map(move |t| {
@@ -97,13 +100,14 @@ impl Replay {
                     at += 1;
                 }
                 let shown = self.shown.get(at)?;
+                let reading = self.reading(shown, &mut cache);
                 Some((
                     shown.step.as_str(),
                     Sample {
                         at_ms: t,
                         window: shown.window,
                         title: shown.title.clone(),
-                        reading: shown.reading.clone(),
+                        reading,
                     },
                 ))
             })

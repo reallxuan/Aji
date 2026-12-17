@@ -25,6 +25,7 @@ dependencies = [
  "aji-engine",
  "aji-live",
  "aji-manager",
+ "aji-sync",
  "base64 0.22.1",
  "serde",
  "serde_json",
