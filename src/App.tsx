@@ -9,6 +9,7 @@ import { useEngineSync } from './engine/useEngineSync';
 import { useConsoleSync } from './engine/consoleStore';
 import { useProfileSync } from './engine/profileStore';
 import { SwitchConfirm } from './engine/SwitchConfirm';
+import { SyncFoxDialog } from './live/SyncFoxDialog';
 import { AddEngineDialog } from './engine/AddEngineDialog';
 import { useGameSync } from './game/useGameSync';
 import { useFollowSync } from './live/useFollowSync';
@@ -89,6 +90,7 @@ export default function App() {
         sideMinWidth={mode === 'wizard' ? WIZARD_MIN_WIDTH : 0}
       />
       <SwitchConfirm />
+      <SyncFoxDialog />
       <AddEngineDialog />
       <ShortcutsOverview />
     </>

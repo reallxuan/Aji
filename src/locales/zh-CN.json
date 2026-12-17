@@ -581,6 +581,10 @@
       "restoreAllBody": "所有快捷键都会恢复为默认。",
       "viewAll": "查看全部快捷键",
       "touchOnly": "请在有键盘的设备上修改"
+    },
+    "boardSync": {
+      "title": "棋盘同步（野狐）",
+      "sub": "只读取屏幕上的野狐棋盘，不向野狐发送任何点击或按键。野狐用户协议禁止未经授权的第三方工具，同步仍可能违反该条款，请自行判断。"
     }
   },
   "game": {
@@ -775,7 +779,8 @@
     "size16": "16 路",
     "size17": "17 路",
     "size18": "18 路",
-    "shortcuts": "快捷键一览"
+    "shortcuts": "快捷键一览",
+    "syncFox": "同步野狐"
   },
   "layout": {
     "panels": {
@@ -977,7 +982,11 @@
     "stop": "停止跟随",
     "stopShort": "停止",
     "close": "关闭",
-    "following": "跟随中"
+    "following": "跟随中",
+    "keepBehind": "后台继续同步",
+    "always": "总是",
+    "openNew": "打开新对局",
+    "stopSync": "停止同步"
   },
   "live": {
     "sourceNote": "弈客直播 {{link}}",
@@ -1179,5 +1188,15 @@
       "title": "快捷键一览",
       "hint": "在 设置 → 快捷键 中修改"
     }
+  },
+  "sync": {
+    "note": "野狐同步",
+    "failed": "同步野狐失败",
+    "chooseTitle": "同步哪个野狐窗口？",
+    "noneTitle": "没有可同步的野狐对局",
+    "noneBody": "请先在野狐中打开一盘对局（观战或对弈），再选择同步野狐。",
+    "start": "同步",
+    "cancel": "取消",
+    "ok": "好"
   }
 }

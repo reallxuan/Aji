@@ -8,6 +8,8 @@ import { selectTab } from '../layout/ops';
 import { presetLayout } from '../layout/presets';
 import { currentLayout, resetLayoutDraft, setLayout } from '../layout/useLayout';
 import { GameMenu } from './GameMenu';
+import { useSettingsStore } from '../settings/settingsStore';
+import { makeSettings } from '../settings/defaults';
 
 afterEach(() => resetGameStore());
 
@@ -233,3 +235,25 @@ it('the live item shows the live panel and opens no popover', async () => {
   resetDeviceStore();
   resetLayoutDraft();
 });
+
+it.each([
+  [true, true, true],
+  [true, false, false],
+  [false, true, false],
+] as const)(
+  'shows Sync Fox when the machine can sync (%s) and the setting is on (%s): %s',
+  async (machine, setting, shown) => {
+    useSettingsStore.setState({ settings: makeSettings({ boardSync: setting }) });
+    renderWithGame(<GameMenu />, {
+      answer: (request) =>
+        request.type === 'appInfo'
+          ? { type: 'appInfo', version: '0.1.0', os: 'windows', arch: 'x86_64', boardSync: machine }
+          : undefined,
+    });
+    await act(async () => {});
+    const menu = await openMenu('未命名棋局');
+    const item = within(menu).queryByRole('menuitem', { name: /同步野狐/ });
+    expect(item !== null).toBe(shown);
+    useSettingsStore.setState({ settings: null });
+  },
+);

@@ -5,6 +5,7 @@ import {
   FolderOpenIcon,
   HistoryIcon,
   InfoIcon,
+  MonitorIcon,
   PlusIcon,
   RadioIcon,
   SaveIcon,
@@ -44,6 +45,9 @@ import { clearAnalysis, openJobPanel } from '../job/actions';
 import { JobPanelContent } from '../job/JobPanel';
 import { useJobPanelStore } from '../job/jobPanelStore';
 import { openLivePanel } from '../live/openLivePanel';
+import { syncFox } from '../live/syncFox';
+import { useAppInfo } from '../app/useOs';
+import { useSettingsStore } from '../settings/settingsStore';
 import { useScoringStore } from '../scoring/scoringStore';
 import type { RecentEntry } from '../platform/files';
 import type { CacheScope } from '../transport/generated/CacheScope';
@@ -118,6 +122,10 @@ export function GameMenu({
   const { t } = useTranslation();
   const ctx = useActionContext();
   const engine = useEngineStoreApi();
+  // Sync Fox shows where this machine can sync and the owner turned it on.
+  const machineSyncs = useAppInfo()?.boardSync ?? false;
+  const syncOn = useSettingsStore((s) => s.settings?.boardSync ?? false);
+  const canSync = machineSyncs && syncOn;
   const keys = {
     new19: useChordFor('file.new19'),
     open: useChordFor('file.open'),
@@ -234,6 +242,12 @@ export function GameMenu({
             <RadioIcon className={icon} aria-hidden />
             {t('menu.live')}
           </DropdownMenuItem>
+          {canSync && (
+            <DropdownMenuItem className="gap-2.5" onSelect={() => void syncFox(ctx)}>
+              <MonitorIcon className={icon} aria-hidden />
+              {t('menu.syncFox')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {SAVE_ACTIONS.map(([id, action]) => (
             <DropdownMenuItem

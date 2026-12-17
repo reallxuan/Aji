@@ -12,6 +12,8 @@ import {
   newGame,
   openGame,
   openLiveGame,
+  syncReopen,
+  syncStart,
   openLiveHistory as openLiveHistoryGame,
   type GameReply,
 } from '../transport/api';
@@ -151,6 +153,34 @@ export async function openLiveHistory(ctx: ActionContext, gid: string): Promise<
     });
   } catch (error) {
     fail(ctx.t, ctx.t('live.openFailed').trim(), error);
+    return null;
+  }
+  return opened;
+}
+
+/**
+ * Opens the game a Fox window shows and follows it (board sync design), with the same
+ * unsaved-changes guard as a file. `reopen` opens the new game the followed window shows.
+ */
+export async function syncFoxWindow(
+  ctx: ActionContext,
+  window: string | { reopen: true },
+): Promise<number | null> {
+  let opened: number | null = null;
+  const note = ctx.t('sync.note');
+  try {
+    await beforeLeaving(ctx, 'open', async () => async (revision) => {
+      const reply =
+        typeof window === 'string'
+          ? await syncStart(ctx.transport, window, revision, note)
+          : await syncReopen(ctx.transport, revision);
+      const snapshot = apply(reply);
+      if (currentGame() !== snapshot.gameRevision) return;
+      opened = snapshot.gameRevision;
+      showWarnings(reply.warnings, snapshot, ctx.t);
+    });
+  } catch (error) {
+    fail(ctx.t, ctx.t('sync.failed').trim(), error);
     return null;
   }
   return opened;
