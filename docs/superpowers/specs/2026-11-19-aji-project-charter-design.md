@@ -320,7 +320,7 @@ The source is LizzieYzy's Chinese language resource file, about 390 menu and too
 
 | Feature | Phase | Notes |
 |---|---|---|
-| Board sync (棋盘同步), read-only: one-click recognition for Fox (野狐), Tygem (弈城) and Sina (新浪); region selection for other windows or images | 6 | Windows first, then macOS and Linux |
+| Board sync (棋盘同步), read-only: one-click recognition for Fox (野狐), Tygem (弈城) and Sina (新浪); region selection for other windows or images | 6 | Fox on Windows brought forward and built in 2026 December (board sync design, S1 to S3); Tygem, Sina, region selection, macOS and Linux stay in Phase 6 |
 | Fox kifu download (野狐棋谱): recent games by username | 6 | Unofficial interface that may stop working |
 | Yike live games and lobby (弈客直播、弈客大厅) | 6 | Same caveat |
 | Floating board (浮动棋盘): a small always-on-top window | 6 | |
@@ -419,7 +419,7 @@ Auto-update, code signing and notarisation, Linux packaging (AppImage, deb), mor
 | R3 | WebKitGTK rendering performance and behaviour on Linux | Linux experience | Measure board frame rate on Linux once the Phase 1 skeleton exists; the alternative for Linux alone is an embedded-Chromium runtime |
 | R4 | Which CUDA builds run on the 5070, and how fast each backend is, are untested | Whether the default recommendation is the best one | Run `benchmark` for each on the real machine in Phase 1 and write the results back into the backend table |
 | R5 | The Fox and Yike interfaces are unofficial | Phase 6 features may break | Build them as modules that can be disabled independently |
-| R6 | Stability of board recognition across platforms and client skins | Phase 6 effort | Run a small experiment before Phase 6 starts |
+| R6 | Stability of board recognition across platforms and client skins | Phase 6 effort | Run a small experiment before Phase 6 starts. Done for Fox in a VM (board sync design, section 8 and "S3 as built"); the PC run is S4 |
 | R7 | Name collisions, checked 2026-11-19: `aji` is free on crates.io and taken on npm (0.0.10); GitHub has many repositories named aji, but the only Go-related one is a 1-star project, `matteosb/aji-phoenix`. App stores and trademarks were not checked | Package name conflicts | The product is named Aji. The npm package is not published, so it is unaffected. The repository is `reallxuan/Aji`. Check the app stores before Phase 7 |
 | R8 | The scope is large: about 390 LizzieYzy menu entries, plus remote and mobile | Long timeline | Deliver by phase, each one usable; revisit the order of later phases after Phase 2 acceptance |
 | R9 | No Linux GPU test machine | Linux GPU backends cannot be tested | Phase 1 promises only CPU and OpenCL; extend when a machine is available |

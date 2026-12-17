@@ -440,6 +440,20 @@ enough ([design](superpowers/specs/2026-12-16-board-sync-design.md), section 8).
 
 A recording shows a game, which may be someone else's. Keep it out of git and off the internet.
 
+### Syncing without Fox
+
+- **Replay a recording in the app.** Put `"devFoxReplay": {"folder": "<recording folder>",
+  "speed": 1}` and `"boardSync": true` in `settings.json`. "Sync Fox" then lists the recording as a
+  window on any system and plays it at `speed` times its pace.
+- **Check the tracker on the owner's recordings.** `AJI_FOX_RECORDINGS=<folder of recordings>
+  cargo test -p aji-sync --test replay -- --nocapture` prints the moves tracked in each step; the
+  same variable makes `cargo test -p aji --lib a_real_recording_syncs -- --nocapture` sync one
+  through `syncStart`.
+- **Watch Fox from a Windows machine without Aji's interface.** Build `aji-sync-follow` like the
+  probe (`--bin aji-sync-follow`) and run it with `--seconds 60` while a Fox game is open; it
+  prints each change the tracker makes. In the VM, start it as a scheduled task of the signed-in
+  user, as for the window test above.
+
 ## SGF fixtures
 
 `crates/aji-core/tests/fixtures/sgf/` holds the game records the SGF tests read. `SOURCES.md` there says where each file comes from. Five are public-domain Samsung Cup finals; the rest are written by `make.py` from one of them:

@@ -362,7 +362,7 @@ the whole workspace as Windows code.
 | S0 | Windows CI works again, on its own branch from local `main` | All CI jobs pass, and a manual run builds the Windows installer | The owner's OK to push |
 | S1 | The probe, then the reader tested on its recordings | The table in section 8 has an answer | About 30 minutes of the owner's time on the PC |
 | S2 | Following, with Yike as the source | M1's exit checks in the live games plan pass on the Mac | The live panel branches merged. **Built 2026-12-17** on `feat/live-follow`; checked against a real broadcast, the owner's checks of the live-follow design section 8 still to run |
-| S3 | Sync in Aji, run on the Mac from recordings | A recorded game plays through with every move right | S1's answer and S2 |
+| S3 | Sync in Aji, run on the Mac from recordings | A recorded game plays through with every move right | S1's answer and S2. **Built 2026-12-17** on `feat/fox-sync` before the PC recording, at the owner's choice (plan `docs/superpowers/plans/2026-12-17-fox-sync.md`); see "S3 as built" |
 | S4 | Acceptance on the PC | The list below | S0 and S3 |
 
 S1's probe goes out first, because it decides whether the rest is worth building. S2 can be built
@@ -380,6 +380,15 @@ publishes the commits that are only local today. Three failures are known:
   with "Access is denied" and passed the next day.
 
 More may appear once the tests compile.
+
+**S3 as built (2026-12-17).** The tracker follows section 4's table, with two additions the
+plan records: a jump it cannot order becomes one *position* step (setup stones), and the line
+starts only once whose turn it is is known. On the two VM recordings it tracked the watch step,
+moves 89 to 121, as 32 single moves with no position step; a minimise of 7 moves, and a return from
+looking back, each became one position step; another game in the same window became "another game
+in Fox". `syncStart` on the first recording opened the game and synced it. Still to verify: live
+capture of a real Fox game (the VM had no game open), the PC, and "no wrong position" against Fox's
+SGF (S4).
 
 **Acceptance on the PC:**
 
