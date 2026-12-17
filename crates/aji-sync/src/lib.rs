@@ -9,6 +9,7 @@ pub mod grid;
 pub mod picture;
 pub mod read;
 pub mod recording;
+pub mod replay;
 pub mod title;
 pub mod track;
 #[cfg(windows)]
