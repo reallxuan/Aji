@@ -10,6 +10,7 @@ pub mod picture;
 pub mod read;
 pub mod recording;
 pub mod title;
+pub mod track;
 #[cfg(windows)]
 pub mod windows;
 
