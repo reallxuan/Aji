@@ -11,6 +11,7 @@ import { CapturesLine } from '../panel/CapturesLine';
 import { EngineStatus } from '../panel/EngineStatus';
 import { NoEngine } from '../panel/NoEngine';
 import { NoticeLine } from '../panel/NoticeLine';
+import { FollowLine } from '../panel/FollowLine';
 import { PanelHeader } from '../panel/PanelHeader';
 import { TabRow } from '../panel/TabRow';
 import { useGameStore } from '../game/gameStore';
@@ -128,6 +129,7 @@ export function NarrowFrame({
       {!placeholder && (
         <>
           <PanelHeader compact={phone} touch narrow />
+          <FollowLine narrow={phone} />
           <NoticeLine />
           {notConfigured ? <NoEngine /> : <EngineStatus />}
         </>

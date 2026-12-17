@@ -10,11 +10,13 @@ import type { Request } from '../transport/generated/Request';
 import type { Response } from '../transport/generated/Response';
 import { TransportError } from '../transport/transport';
 import { LivePanel } from './LivePanel';
+import { useFollowStore } from './followStore';
 import { refreshLive, resetLiveStore, useLiveStore } from './liveStore';
 
 afterEach(() => {
   resetGameStore();
   resetLiveStore();
+  useFollowStore.setState({ state: null });
 });
 
 const room = (over: Partial<LiveGame> = {}): LiveGame => ({
@@ -549,4 +551,34 @@ it('offers Retry when the loading pauses on an empty page, and counts the list a
     (request) => request.type === 'livePlayerGames' && request.start === 2,
   );
   expect(second).toHaveLength(2);
+});
+
+it('marks the room being followed', async () => {
+  useFollowStore.setState({
+    state: {
+      source: 'yike',
+      room: 'a',
+      link: 'https://home.yikeweiqi.com/#/live/room/a',
+      status: 'live',
+      moves: 156,
+      result: null,
+      lastFetchMs: null,
+      nextFetchMs: null,
+      error: null,
+    },
+  });
+  mount((request) =>
+    request.type === 'liveList'
+      ? list([
+          room({ id: 'a', status: 'live', moves: 156 }),
+          room({ id: 'b', status: 'live', moves: 40 }),
+        ])
+      : undefined,
+  );
+  await screen.findByText('Following');
+  const row = (id: string) => document.querySelector(`[data-live-game="${id}"]`)!;
+  expect(row('a')).toHaveAttribute('data-followed', 'true');
+  expect(row('a')).toHaveTextContent('Following');
+  expect(row('b')).not.toHaveAttribute('data-followed');
+  expect(row('b')).toHaveTextContent('Live now');
 });

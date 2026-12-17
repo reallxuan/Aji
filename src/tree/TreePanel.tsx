@@ -206,6 +206,20 @@ function TreeDrawing({
                       />
                     )}
                     {!!(c.flags & 1) && <circle cx={-7} cy={-8} r={2.2} fill="#c9a66b" />}
+                    {c.id === snapshot.sourceTip && (
+                      <circle
+                        data-source-tip
+                        r={7.5}
+                        fill="none"
+                        className="stroke-engine-error"
+                        strokeWidth={1.6}
+                      />
+                    )}
+                    {!!(c.flags & 32) && (
+                      <text x={9} y={-9} fontSize={9.5} className="fill-score" data-corrected>
+                        {t('tree.corrected')}
+                      </text>
+                    )}
                     {letter && (
                       <g>
                         <rect

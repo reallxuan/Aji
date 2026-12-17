@@ -169,3 +169,18 @@ it('explains why editing a kept comment is disabled during a trial', async () =>
   });
   expect(requests.filter((r) => r.type === 'gameEdit' || r.type === 'gameNavigate')).toEqual([]);
 });
+
+it('labels a branch the source corrected and rings the source tip', () => {
+  const tree = record([null, 0, 1, 1]);
+  tree.nodes[1].flags = 16;
+  tree.nodes[2].flags = 16;
+  tree.nodes[3].flags = 32;
+  useTreeStore.setState({ tree });
+  renderWithGame(<TreePanel width={300} height={160} />, {
+    snapshot: makeSnapshot({ sourceTip: 2 }),
+  });
+  expect(node(3)).toHaveTextContent('被来源更正');
+  expect(node(2)).toHaveTextContent('');
+  expect(node(2).querySelector('[data-source-tip]')).toBeInTheDocument();
+  expect(node(1).querySelector('[data-source-tip]')).toBeNull();
+});

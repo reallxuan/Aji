@@ -941,6 +941,31 @@
     "line": "当前路线",
     "allBranches": "所有分支"
   },
+  "follow": {
+    "status": {
+      "live": "直播中",
+      "upcoming": "未开始",
+      "failing": "连接失败",
+      "finished": "已结束",
+      "otherGame": "已停止跟随"
+    },
+    "move": "第 {{n}} 手",
+    "moveUpdated": "第 {{n}} 手，{{s}} 秒前更新",
+    "unseen_one": "{{count}} 手新棋",
+    "unseen_other": "{{count}} 手新棋",
+    "waiting": "等待第一手，{{s}} 秒后刷新",
+    "retry": "{{s}} 秒后重试",
+    "retrySince": "最后更新 {{time}}，{{s}} 秒后重试",
+    "result": "{{result}}，共 {{n}} 手",
+    "total": "共 {{n}} 手",
+    "otherGameDetail": "来源换了一盘棋",
+    "toLast": "到最新一手",
+    "toLastShort": "最新",
+    "stop": "停止跟随",
+    "stopShort": "停止",
+    "close": "关闭",
+    "following": "跟随中"
+  },
   "live": {
     "sourceNote": "弈客直播 {{link}}",
     "loading": "正在加载…",
@@ -1115,6 +1140,7 @@
     "editComment": "编辑评论"
   },
   "tree": {
+    "corrected": "被来源更正",
     "empty": "还没有分支",
     "continuations": "{{count}} 个后续",
     "mainLine": "主分支 {{n}} 手",

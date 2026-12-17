@@ -941,6 +941,31 @@
     "line": "Current line",
     "allBranches": "All branches"
   },
+  "follow": {
+    "status": {
+      "live": "Live",
+      "upcoming": "Upcoming",
+      "failing": "Connection failed",
+      "finished": "Finished",
+      "otherGame": "Following stopped"
+    },
+    "move": "Move {{n}}",
+    "moveUpdated": "Move {{n}}, updated {{s}} s ago",
+    "unseen_one": "{{count}} new move",
+    "unseen_other": "{{count}} new moves",
+    "waiting": "Waiting for the first move, next check in {{s}} s",
+    "retry": "Retrying in {{s}} s",
+    "retrySince": "Last update {{time}}, retrying in {{s}} s",
+    "result": "{{result}}, {{n}} moves",
+    "total": "{{n}} moves",
+    "otherGameDetail": "The source moved to another game",
+    "toLast": "Go to last move",
+    "toLastShort": "Latest",
+    "stop": "Stop",
+    "stopShort": "Stop",
+    "close": "Close",
+    "following": "Following"
+  },
   "live": {
     "sourceNote": "Yike live {{link}}",
     "loading": "Loading…",
@@ -1115,6 +1140,7 @@
     "editComment": "Edit comment"
   },
   "tree": {
+    "corrected": "Corrected by the source",
     "empty": "No variations yet",
     "continuations": "{{count}} continuations",
     "mainLine": "Main line: {{n}} moves",

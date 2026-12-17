@@ -997,6 +997,12 @@ export function scenarioTransport(
       }
       case 'gameTrend':
         return analysedTrend();
+      // The scenarios follow no live game.
+      case 'followState':
+        return { type: 'followState', state: null };
+      case 'followStop':
+      case 'followVisible':
+        return { type: 'ok' };
       default: {
         const answer = game(request);
         if (answer) return answer;
