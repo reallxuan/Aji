@@ -495,6 +495,8 @@ struct DetailLive {
     black_player: String,
     #[serde(default, deserialize_with = "lenient::text")]
     white_player: String,
+    #[serde(default, deserialize_with = "lenient::text")]
+    game_date: String,
 }
 
 /// Names the source gives a room; empty is the same as absent.
@@ -536,14 +538,17 @@ pub fn parse_detail(room: &RoomId, body: &[u8]) -> Result<LiveRecord, LiveError>
     let result = Envelope::read(body)?;
     let detail: DetailResult =
         serde_json::from_value(result).map_err(|e| LiveError::NotJson(e.to_string()))?;
-    let live = detail.live.filter(|live| !live.content.trim().is_empty());
-    let Some(live) = live else {
+    let Some(live) = detail.live else {
         return Err(LiveError::Empty);
     };
     let status = u8::try_from(live.status)
         .ok()
         .and_then(LiveStatus::from_yike)
         .unwrap_or(LiveStatus::Finished);
+    // An upcoming room has no record yet; any other room without one is unreadable.
+    if live.content.trim().is_empty() && status != LiveStatus::Upcoming {
+        return Err(LiveError::Empty);
+    }
     Ok(LiveRecord {
         room: room.clone(),
         sgf: live.content,
@@ -553,6 +558,7 @@ pub fn parse_detail(room: &RoomId, body: &[u8]) -> Result<LiveRecord, LiveError>
         event: live.game_name.trim().to_owned(),
         black: live.black_player.trim().to_owned(),
         white: live.white_player.trim().to_owned(),
+        date: live.game_date.trim().to_owned(),
     })
 }
 
