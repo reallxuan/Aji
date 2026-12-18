@@ -3,6 +3,7 @@ import type { Color } from '../transport/generated/Color';
 import type { Move } from '../transport/generated/Move';
 import type { Point } from '../transport/generated/Point';
 import type { BoardView } from './drawBoard';
+import { drawLastMoveFlag, lastMoveFlag, type FlagSide } from './lastMoveFlag';
 import { BOARD_STYLES } from './styles';
 import { gridPosition, boardGeometry, type BoardGeometry } from './geometry';
 
@@ -45,6 +46,23 @@ function badgeBox(g: BoardGeometry, point: Point) {
   };
 }
 
+/**
+ * The upper corner the last move flag at `flag` takes: the upper left, unless a badge's box covers
+ * that flag (a badge on the point to its screen left); then the upper right. Pure.
+ */
+export function flagSide(g: BoardGeometry, flag: Point, badges: readonly Badge[]): FlagSide {
+  const { corner, leg, rim } = lastMoveFlag(g, flag, 'left');
+  const left = corner.x - rim / 2,
+    top = corner.y - rim / 2,
+    right = corner.x + leg + rim / 2,
+    bottom = corner.y + leg + rim / 2;
+  const covered = badges.some(({ point }) => {
+    const b = badgeBox(g, point);
+    return b.x < right && b.x + b.size > left && b.y < bottom && b.y + b.size > top;
+  });
+  return covered ? 'right' : 'left';
+}
+
 export function badgeAt(g: BoardGeometry, badges: readonly Badge[], x: number, y: number) {
   return badges.find(({ point }) => {
     const b = badgeBox(g, point);
@@ -60,6 +78,8 @@ export function drawEditOverlay(
   tryout: readonly StoneNumber[],
   numbers: readonly StoneNumber[] = [],
   marked?: ReadonlySet<number>,
+  /** A last move whose stone shows a number: it gets the last move flag instead of the dot. */
+  flag: Point | null = null,
 ) {
   const g = boardGeometry(view.cssSize, view.boardSize, view.coordinates, view.orientation);
   if (g.spacing <= 0) return;
@@ -91,6 +111,8 @@ export function drawEditOverlay(
     number(entry);
   }
   ctx.setLineDash([]);
+  if (flag && !marked?.has(flag.y * view.boardSize + flag.x))
+    drawLastMoveFlag(ctx, g, flag, ink, flagSide(g, flag, badges));
   // Siblings can record the same move. A single plus-marked badge opens their chooser.
   const byPoint = new Map<number, Badge[]>();
   for (const b of badges) {

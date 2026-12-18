@@ -208,8 +208,19 @@ export function BoardCanvas({
     () => new Set(marks.map(({ point }) => point.y * boardSize + point.x)),
     [marks, boardSize],
   );
+  // A last stone that shows a number gets the flag on the editing layer instead of the dot
+  // (last move flag design); a mark on it hides both.
+  const numberedLast = useMemo(() => {
+    if (lastMove?.type !== 'play') return null;
+    const { x, y } = lastMove;
+    return [...numbers, ...tryoutNumbers].some(({ point }) => point.x === x && point.y === y)
+      ? { x, y }
+      : null;
+  }, [lastMove, numbers, tryoutNumbers]);
   const visibleLastMove =
-    lastMove?.type === 'play' && marked.has(lastMove.y * boardSize + lastMove.x) ? null : lastMove;
+    lastMove?.type === 'play' && (numberedLast || marked.has(lastMove.y * boardSize + lastMove.x))
+      ? null
+      : lastMove;
 
   useEffect(() => {
     const ctx = stoneLayer.current?.getContext('2d');
@@ -303,6 +314,7 @@ export function BoardCanvas({
         tryoutNumbers,
         numbers,
         marked,
+        numberedLast,
       );
   }, [
     showEdits,
@@ -317,6 +329,7 @@ export function BoardCanvas({
     tryoutNumbers,
     numbers,
     marked,
+    numberedLast,
     fontsLoaded,
   ]);
   const view = { cssSize, boardSize, orientation, coordinates };

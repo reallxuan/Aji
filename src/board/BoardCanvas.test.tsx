@@ -401,6 +401,76 @@ it('the last-move dot gives way to a mark on its stone and returns when the mark
   expect(drawCalls(stoneLayer).filter((c) => c.type === 'fill')).toHaveLength(1);
 });
 
+describe('the last move flag', () => {
+  const point = { x: 1, y: 1 };
+  const stonesWith = () => {
+    const s = empty(9);
+    s[10] = 'black';
+    s[20] = 'white';
+    return s;
+  };
+  const props = {
+    cssSize: 400,
+    boardSize: 9,
+    stones: stonesWith(),
+    lastMove: { type: 'play' as const, ...point },
+  };
+  const layers = (container: HTMLElement) => ({
+    stones: container.querySelectorAll('canvas')[1],
+    editing: container.querySelector<HTMLCanvasElement>('canvas[data-layer="editing"]'),
+  });
+  const count = (canvas: HTMLCanvasElement, type: string) =>
+    drawCalls(canvas).filter((c) => c.type === type).length;
+
+  it('a numbered last move gets the flag instead of the dot', () => {
+    const { container } = render(<BoardCanvas {...props} numbers={[{ point, n: 7 }]} />);
+    const { stones, editing } = layers(container);
+    expect(count(stones, 'fill')).toBe(0);
+    expect(count(editing!, 'fill')).toBe(1);
+    expect(count(editing!, 'stroke')).toBe(1);
+  });
+
+  it('a last move without a number keeps its dot and gets no flag', () => {
+    const { container } = render(
+      <BoardCanvas {...props} numbers={[{ point: { x: 2, y: 2 }, n: 6 }]} />,
+    );
+    const { stones, editing } = layers(container);
+    expect(count(stones, 'fill')).toBe(1);
+    expect(count(editing!, 'fill')).toBe(0);
+  });
+
+  it('a try-out number flags the last move too', () => {
+    const { container } = render(<BoardCanvas {...props} tryoutNumbers={[{ point, n: 1 }]} />);
+    const { stones, editing } = layers(container);
+    expect(count(stones, 'fill')).toBe(0);
+    expect(count(editing!, 'fill')).toBe(1);
+  });
+
+  it('a mark on the numbered last stone hides both the flag and the dot', () => {
+    const { container } = render(
+      <BoardCanvas
+        {...props}
+        numbers={[{ point, n: 7 }]}
+        marks={[{ point, mark: { kind: 'cross' } }]}
+      />,
+    );
+    const { stones, editing } = layers(container);
+    expect(count(stones, 'fill')).toBe(0);
+    expect(count(editing!, 'fill')).toBe(0);
+  });
+
+  it('a hovered line shows no flag', () => {
+    const { container } = render(
+      <BoardCanvas
+        {...props}
+        numbers={[{ point, n: 7 }]}
+        variation={{ numbers: [], newest: null }}
+      />,
+    );
+    expect(layers(container).editing).toBeNull();
+  });
+});
+
 it('rotated clicks resolve the logical intersection and offset badge', () => {
   const point = { x: 1, y: 2 };
   const onClickPoint = vi.fn(),
