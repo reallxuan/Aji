@@ -67,6 +67,7 @@ describe('board styles', () => {
         badgeFill: '#ECEAE4',
         badgeLetter: '#1f1a14',
         played: '#ECEAE4',
+        flagRim: '#1A1A1A',
         flat: {
           black: { fill: '#050506', edge: '#5A5A61', edgeWidth: 0.1 },
           white: { fill: '#D6D4CD', edge: 'rgba(0,0,0,.5)', edgeWidth: 0.07 },
@@ -83,6 +84,7 @@ describe('board styles', () => {
       badgeFill: '#1f1a14',
       badgeLetter: '#f3efe4',
       played: '#2B1D0E',
+      flagRim: '#FDF6E3',
       flat: {
         black: { fill: '#1b1b1a', edge: '#2a2620', edgeWidth: 0.07 },
         white: { fill: '#fbfaf6', edge: '#2a2620', edgeWidth: 0.07 },
@@ -90,7 +92,12 @@ describe('board styles', () => {
     });
     expect(BOARD_STYLES.kaya.ink).toEqual(light);
     expect(BOARD_STYLES.printed.ink).toEqual(light);
-    expect(BOARD_STYLES.walnut.ink).toEqual({ ...light, mark: '#f3efe4', badgeOutline: '#f3efe4' });
+    expect(BOARD_STYLES.walnut.ink).toEqual({
+      ...light,
+      mark: '#f3efe4',
+      badgeOutline: '#f3efe4',
+      flagRim: '#1A1A1A',
+    });
   });
 
   it('the default style depends on the device, in both themes', () => {

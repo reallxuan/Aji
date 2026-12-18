@@ -45,6 +45,8 @@ export interface BoardInk {
   badgeFill: string;
   badgeLetter: string;
   played: string;
+  /** The rim round the last-move flag, which is drawn in `mark`: the opposite of that ink. */
+  flagRim: string;
   flat: FlatStones;
 }
 
@@ -54,6 +56,7 @@ const LIGHT_INK: BoardInk = {
   badgeFill: '#1f1a14',
   badgeLetter: '#f3efe4',
   played: '#2B1D0E',
+  flagRim: '#FDF6E3',
   flat: {
     black: { fill: '#1b1b1a', edge: '#2a2620', edgeWidth: 0.07 },
     white: { fill: '#fbfaf6', edge: '#2a2620', edgeWidth: 0.07 },
@@ -67,6 +70,7 @@ const DARK_INK: BoardInk = {
   badgeFill: '#ECEAE4',
   badgeLetter: '#1f1a14',
   played: '#ECEAE4',
+  flagRim: '#1A1A1A',
   flat: {
     black: { fill: '#050506', edge: '#5A5A61', edgeWidth: 0.1 },
     white: { fill: '#D6D4CD', edge: 'rgba(0,0,0,.5)', edgeWidth: 0.07 },
@@ -109,7 +113,7 @@ export const BOARD_STYLES: Record<BoardId, BoardStyle> = {
     label: 'rgba(236,220,190,.7)',
     lineWeight: 1,
     // Light marks on the dark wood; the rest as on the light boards, as before.
-    ink: { ...LIGHT_INK, mark: '#f3efe4', badgeOutline: '#f3efe4' },
+    ink: { ...LIGHT_INK, mark: '#f3efe4', badgeOutline: '#f3efe4', flagRim: '#1A1A1A' },
   },
   printed: {
     id: 'printed',
