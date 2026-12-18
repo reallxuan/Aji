@@ -28,6 +28,8 @@ import {
   followStop,
   followVisible,
   getFollowState,
+  getSyncWindows,
+  syncKeepBehind,
   openLiveGame,
 } from './api';
 import { createFakeTransport } from './fake';
@@ -92,6 +94,8 @@ describe('M5 helpers', () => {
     showNextMove: true,
     analyseOnOpen: false,
     cacheCapMb: 1024,
+    boardSync: false,
+    foxKeepBehind: false,
     saveAnalysis: false,
     jobOptions: {
       scope: 'line',
@@ -321,4 +325,17 @@ it('sends the follow requests and reads the state', async () => {
     { type: 'followState' },
     { type: 'liveOpen', id: '1', expectedRevision: 3, note: 'Yike live https://x' },
   ]);
+});
+
+it('sends the sync requests', async () => {
+  const sent: unknown[] = [];
+  const t = createFakeTransport((request) => {
+    sent.push(request);
+    if (request.type === 'syncWindows')
+      return { type: 'syncWindows', windows: [{ id: '7', title: 'Fox', minimised: false }] };
+    return { type: 'ok' };
+  });
+  await expect(getSyncWindows(t)).resolves.toEqual([{ id: '7', title: 'Fox', minimised: false }]);
+  await syncKeepBehind(t, true);
+  expect(sent).toEqual([{ type: 'syncWindows' }, { type: 'syncKeepBehind', always: true }]);
 });

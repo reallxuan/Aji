@@ -228,6 +228,29 @@ pub enum Request {
     },
     /// The follow's state, for a client that reloads.
     FollowState,
+    /// The Fox windows that can be synced.
+    SyncWindows,
+    /// Opens the game in Fox window `window` and follows it. `note` goes into the root comment.
+    SyncStart {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        expected_revision: Option<u64>,
+        window: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        note: Option<String>,
+    },
+    /// Keeps the followed Fox window behind the other windows, where it can still be read;
+    /// `always` does so from now on whenever Fox is minimised.
+    SyncKeepBehind {
+        always: bool,
+    },
+    /// Opens the new game the followed Fox window shows, after a `newGame` state.
+    SyncReopen {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        expected_revision: Option<u64>,
+    },
     /// Replaces the game with one archived game from a player's history.
     LiveHistoryOpen {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -401,7 +424,22 @@ pub enum Response {
     FollowState {
         state: Option<FollowState>,
     },
+    SyncWindows {
+        windows: Vec<SyncWindow>,
+    },
     Ok,
+}
+
+/// A Fox window with a game in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SyncWindow {
+    /// What `syncStart` takes.
+    pub id: String,
+    /// The window's title, as Fox writes it.
+    pub title: String,
+    pub minimised: bool,
 }
 
 /// One live room as the list shows it. Colours come from the source's list; the record it opens
@@ -580,6 +618,8 @@ pub enum AppEvent {
 #[ts(export)]
 pub enum FollowSource {
     Yike,
+    /// The board of a Fox window, read from the screen (board sync design).
+    Fox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -594,6 +634,13 @@ pub enum FollowStatus {
     Finished,
     /// The source now shows another game (another size or start). The follow stopped.
     OtherGame,
+    /// Fox is minimised; `waiting` moves have been played since. Nothing is read meanwhile.
+    Minimised,
+    /// Fox's board cannot be read (covered inside Fox, or cut off); the last good move stays.
+    Unreadable,
+    /// Fox now shows another game. The follow pauses and keeps this game; `syncReopen` opens
+    /// the new one.
+    NewGame,
 }
 
 /// What is followed and how it goes.
@@ -615,6 +662,10 @@ pub struct FollowState {
     #[ts(type = "number | null")]
     pub next_fetch_ms: Option<u64>,
     pub error: Option<ErrorCode>,
+    /// Moves the source counts past the game, while Fox is minimised.
+    pub waiting: u32,
+    /// The Fox window's title, as Fox writes it.
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, TS)]
@@ -750,11 +801,14 @@ pub struct GameSnapshot {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct AppInfo {
     pub version: String,
     pub os: OsKind,
     pub arch: String,
+    /// This machine can sync a Fox window: Windows, or a recording named in the settings.
+    pub board_sync: bool,
 }
 
 /// A failed request. The UI shows text looked up from `code`; `message` is for logs only.
@@ -833,6 +887,16 @@ pub enum ErrorCode {
     LiveNoGame,
     /// The source's player database does not know the id the query names.
     LiveNoPlayer,
+    /// Board sync is turned off in the settings.
+    SyncOff,
+    /// The Fox window is not there any more.
+    SyncNoWindow,
+    /// The Fox window's board could not be read in time.
+    SyncUnreadable,
+    /// The Fox window is minimised, so its board cannot be read.
+    SyncMinimised,
+    /// The board shows no last move, so whose turn it is waits for the next move.
+    SyncWaiting,
 }
 
 #[cfg(test)]
@@ -947,10 +1011,12 @@ mod tests {
             version: "0.1.0".into(),
             os: OsKind::Macos,
             arch: "aarch64".into(),
+            board_sync: false,
         });
         assert_eq!(
             serde_json::to_value(r).unwrap(),
-            json!({"type": "appInfo", "version": "0.1.0", "os": "macos", "arch": "aarch64"})
+            json!({"type": "appInfo", "version": "0.1.0", "os": "macos", "arch": "aarch64",
+                   "boardSync": false})
         );
     }
 
@@ -1285,12 +1351,15 @@ mod tests {
                        "discLines": ["visits", "scoreLead"], "visitLimit": null,
                        "defaultRules": {"kind": "japaneseKorean"}, "showCoordinates": false,
                        "perspective": "white", "showNextMove": false, "analyseOnOpen": true,
+                       "boardSync": false, "foxKeepBehind": false,
                        "cacheCapMb": 2048, "saveAnalysis": true,
                        "jobOptions": {"scope": "line", "range": {"kind": "whole"}, "side": "both",
                            "visits": 500, "boost": {"on": true, "threshold": 10.0,
                            "visits": 3000}}}}),
                 Request::SettingsSet {
                     settings: UiSettings {
+                        board_sync: false,
+                        fox_keep_behind: false,
                         language: crate::settings::LanguagePreference::En,
                         theme: crate::settings::ThemePreference::Light,
                         disc_lines: [
@@ -1503,6 +1572,7 @@ mod tests {
                    "discLines": ["winrate", "scoreLead"], "visitLimit": null,
                    "defaultRules": {"kind": "chinese"}, "showCoordinates": true,
                    "perspective": "black", "showNextMove": true, "analyseOnOpen": false,
+                   "boardSync": false, "foxKeepBehind": false,
                    "cacheCapMb": 1024, "saveAnalysis": false,
                    "jobOptions": {"scope": "line", "range": {"kind": "whole"}, "side": "both", "visits": 500,
                        "boost": {"on": true, "threshold": 10.0, "visits": 3000}}}})

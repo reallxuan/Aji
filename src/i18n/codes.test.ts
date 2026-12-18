@@ -41,6 +41,11 @@ const ERROR_CODES: Record<ErrorCode, true> = {
   liveUnavailable: true,
   liveNoGame: true,
   liveNoPlayer: true,
+  syncOff: true,
+  syncNoWindow: true,
+  syncUnreadable: true,
+  syncMinimised: true,
+  syncWaiting: true,
 };
 
 const FAILURE_CODES: Record<FailureCode, true> = {

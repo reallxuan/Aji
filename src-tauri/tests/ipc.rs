@@ -167,7 +167,10 @@ fn invoke(
 fn rpc_answers_app_info() {
     assert_eq!(
         invoke_rpc(json!({"request": {"type": "appInfo"}})),
-        Ok(json!({"type": "appInfo", "version": "0.1.0", "os": "linux", "arch": "x86_64"}))
+        Ok(
+            json!({"type": "appInfo", "version": "0.1.0", "os": "linux", "arch": "x86_64",
+                  "boardSync": cfg!(windows)})
+        )
     );
 }
 

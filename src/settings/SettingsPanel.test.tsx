@@ -271,6 +271,16 @@ describe('SettingsPanel', () => {
     expect(sets(transport.requests).at(-1)).toMatchObject({ showNextMove: false });
   });
 
+  it('turns board sync on, with the note on the terms of Fox', async () => {
+    const transport = mount();
+    const row = await screen.findByRole('radiogroup', { name: '棋盘同步（野狐）' });
+    await waitFor(() => expect(useSettingsStore.getState().settings).not.toBeNull());
+    expect(screen.getByText(/野狐用户协议禁止未经授权的第三方工具/)).toBeInTheDocument();
+    expect(within(row).getByRole('radio', { name: '关' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => fireEvent.click(within(row).getByRole('radio', { name: '开' })));
+    expect(sets(transport.requests).at(-1)).toMatchObject({ boardSync: true });
+  });
+
   it('chooses the lead with komi or the board count', async () => {
     mount();
     const row = await screen.findByRole('radiogroup', { name: '目差' });

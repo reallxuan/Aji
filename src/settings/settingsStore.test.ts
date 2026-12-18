@@ -14,6 +14,8 @@ const initial: UiSettings = {
   showNextMove: true,
   analyseOnOpen: false,
   cacheCapMb: 1024,
+  boardSync: false,
+  foxKeepBehind: false,
   saveAnalysis: false,
   jobOptions: {
     scope: 'line',

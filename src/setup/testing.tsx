@@ -231,6 +231,8 @@ export const storedSettings: UiSettings = {
   showNextMove: true,
   analyseOnOpen: false,
   cacheCapMb: 1024,
+  boardSync: false,
+  foxKeepBehind: false,
   saveAnalysis: false,
   jobOptions: {
     scope: 'line',
@@ -287,7 +289,13 @@ export function setupTransport(
           running: null,
         };
       case 'appInfo':
-        return { type: 'appInfo', version: '0.1.0', os: 'macos', arch: 'aarch64' };
+        return {
+          type: 'appInfo',
+          version: '0.1.0',
+          os: 'macos',
+          arch: 'aarch64',
+          boardSync: false,
+        };
       case 'settingsGet':
         return { type: 'settings', settings: storedSettings };
       case 'settingsSet':

@@ -63,7 +63,12 @@
     "liveKeyRejected": "Yike rejected the key from its web client. Its client may have changed; try again later.",
     "liveUnavailable": "Yike did not answer. Try again later.",
     "liveNoGame": "That game has no record.",
-    "liveNoPlayer": "That player is not in Yike's database."
+    "liveNoPlayer": "That player is not in Yike's database.",
+    "syncOff": "Board sync is off. Turn it on in Settings.",
+    "syncNoWindow": "That Fox window is gone.",
+    "syncUnreadable": "Aji cannot read the board in that Fox window.",
+    "syncMinimised": "Fox is minimised. Restore its window, then choose Sync Fox again.",
+    "syncWaiting": "Aji cannot tell whose turn it is yet. Try again after the next move."
   },
   "engine": {
     "state": {
@@ -576,6 +581,10 @@
       "restoreAllBody": "Every shortcut goes back to its default.",
       "viewAll": "Show all shortcuts",
       "touchOnly": "Change them on a device with a keyboard"
+    },
+    "boardSync": {
+      "title": "Board sync (Fox)",
+      "sub": "Reads Fox's board from the screen and never sends Fox a click or a key. Fox's user agreement bans unauthorised third-party tools, so syncing may still breach it. Decide for yourself."
     }
   },
   "game": {
@@ -770,7 +779,8 @@
     "size16": "16×16",
     "size17": "17×17",
     "size18": "18×18",
-    "shortcuts": "Shortcuts"
+    "shortcuts": "Shortcuts",
+    "syncFox": "Sync Fox"
   },
   "layout": {
     "panels": {
@@ -942,12 +952,20 @@
     "allBranches": "All branches"
   },
   "follow": {
+    "waitingMoves_one": "{{count}} move waiting",
+    "waitingMoves_other": "{{count}} moves waiting",
+    "lastGood": "Last good move {{n}}",
+    "newGameDetail": "This game is kept",
     "status": {
       "live": "Live",
       "upcoming": "Upcoming",
       "failing": "Connection failed",
       "finished": "Finished",
-      "otherGame": "Following stopped"
+      "otherGame": "Following stopped",
+      "minimised": "Fox minimised",
+      "unreadable": "Cannot read the board",
+      "newGame": "Another game in Fox",
+      "syncing": "Syncing Fox"
     },
     "move": "Move {{n}}",
     "moveUpdated": "Move {{n}}, updated {{s}} s ago",
@@ -964,7 +982,11 @@
     "stop": "Stop",
     "stopShort": "Stop",
     "close": "Close",
-    "following": "Following"
+    "following": "Following",
+    "keepBehind": "Keep syncing in the background",
+    "always": "Always",
+    "openNew": "Open it",
+    "stopSync": "Stop"
   },
   "live": {
     "sourceNote": "Yike live {{link}}",
@@ -1166,5 +1188,15 @@
       "title": "Shortcuts",
       "hint": "Change them in Settings → Shortcuts"
     }
+  },
+  "sync": {
+    "note": "Synced from Fox",
+    "failed": "Cannot sync Fox",
+    "chooseTitle": "Which Fox window?",
+    "noneTitle": "No Fox game to sync",
+    "noneBody": "Open a game in Fox, watching or playing, then choose Sync Fox again.",
+    "start": "Sync",
+    "cancel": "Cancel",
+    "ok": "OK"
   }
 }

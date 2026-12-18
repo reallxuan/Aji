@@ -23,7 +23,13 @@ function renderApp(engine: EngineState) {
       rejected: null,
       running: null,
     }),
-    appInfo: () => ({ type: 'appInfo', version: '0.1.0', os: 'macos', arch: 'aarch64' }),
+    appInfo: () => ({
+      type: 'appInfo',
+      version: '0.1.0',
+      os: 'macos',
+      arch: 'aarch64',
+      boardSync: false,
+    }),
     // Detection never answers, so the wizard stays on its first step.
     setupDetect: () => new Promise<Response>(() => {}),
   });

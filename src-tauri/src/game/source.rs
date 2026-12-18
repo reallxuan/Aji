@@ -4,13 +4,15 @@
 
 use std::collections::{HashMap, HashSet};
 
-use aji_core::game::{LineDiff, NodeId, Op, SourceLine, SourceStart, compare};
+use aji_core::game::{LineDiff, NodeId, Op, SourceLine, SourceStart, Step, compare};
 use aji_core::sgf::SgfProp;
-use aji_core::{Color, Move};
 
 use aji_core::game::Edit;
 
 use super::{GameSession, Refusal};
+
+/// The properties that hold a source step: its move, or the position it sets.
+const PLAYED: &[&str] = &["B", "W", "AB", "AW", "AE", "PL"];
 
 /// What the session knows of the moves a source gave it.
 #[derive(Debug, Default)]
@@ -30,6 +32,10 @@ pub(super) struct SourceMoves {
     pub(super) unseen: u32,
     /// The result the source wrote on the root, with the newest history id at that time.
     pub(super) result: Option<(SgfProp, u64)>,
+    /// A source whose game cannot be fetched again (Fox): its moves make the game unsaved.
+    pub(super) unsaved_on_merge: bool,
+    /// Source moves arrived since the last save, for such a source.
+    pub(super) unsaved: bool,
 }
 
 /// What a merge did.
@@ -44,12 +50,19 @@ impl GameSession {
     /// Makes the opened game's main line the source's line. Called right after a followed
     /// record is installed.
     pub fn begin_source(&mut self) {
+        self.begin_source_with(false);
+    }
+
+    /// As `begin_source`; with `unsaved_on_merge`, every merge that adds a step makes the game
+    /// unsaved (board sync design, section 5).
+    pub fn begin_source_with(&mut self, unsaved_on_merge: bool) {
+        self.source_moves.unsaved_on_merge = unsaved_on_merge;
         let line = SourceLine::of_game(&self.game);
         let since = self.history.newest_id();
         let nodes: Vec<NodeId> = self.game.main_line()[1..]
             .iter()
             .copied()
-            .filter(|&id| self.game.recorded_move(id).ok().flatten().is_some())
+            .filter(|&id| self.game.step_at(id).is_some())
             .collect();
         let source = &mut self.source_moves;
         for &node in &nodes {
@@ -102,11 +115,11 @@ impl GameSession {
                 added: 0,
             };
         };
-        let had: Vec<(Color, Move)> = self
+        let had: Vec<Step> = self
             .source_moves
             .nodes
             .iter()
-            .filter_map(|&id| self.game.recorded_move(id).ok().flatten())
+            .filter_map(|&id| self.game.step_at(id))
             .collect();
         let diff = compare(start, &had, line);
         let keep = match diff {
@@ -122,8 +135,8 @@ impl GameSession {
         }
         let mut parent = self.source_tip().expect("a sourced game");
         let mut added = 0;
-        for &(color, mv) in &line.moves[keep..] {
-            parent = self.place(parent, color, mv);
+        for step in &line.steps[keep..] {
+            parent = self.place(parent, step);
             self.source_moves.nodes.push(parent);
             added += 1;
         }
@@ -134,6 +147,9 @@ impl GameSession {
         } else {
             self.source_moves.unseen += added;
         }
+        if added > 0 && self.source_moves.unsaved_on_merge {
+            self.source_moves.unsaved = true;
+        }
         self.keep_cursor_on_line();
         self.refresh_line(false);
         self.tree_revision += 1;
@@ -142,12 +158,15 @@ impl GameSession {
         Merged { diff, added }
     }
 
-    /// Puts one source move first among `parent`'s children, taking over the owner's own node
-    /// for the same move if there is one.
-    fn place(&mut self, parent: NodeId, color: Color, mv: Move) -> NodeId {
-        let existing = self.game.children(parent).iter().copied().find(|&c| {
-            !self.game.is_tryout(c) && self.game.recorded_move(c) == Ok(Some((color, mv)))
-        });
+    /// Puts one source step first among `parent`'s children, taking over the owner's own node
+    /// for the same move if there is one. A position is always a node of its own.
+    fn place(&mut self, parent: NodeId, step: &Step) -> NodeId {
+        let existing = match *step {
+            Step::Play(color, mv) => self.game.children(parent).iter().copied().find(|&c| {
+                !self.game.is_tryout(c) && self.game.recorded_move(c) == Ok(Some((color, mv)))
+            }),
+            Step::Position { .. } => None,
+        };
         let node = match existing {
             Some(node) => {
                 self.source_moves.corrected.remove(&node);
@@ -155,7 +174,12 @@ impl GameSession {
                 node
             }
             None => {
-                let node = self.game.alloc_move(color, mv);
+                let node = match step {
+                    Step::Play(color, mv) => self.game.alloc_move(*color, *mv),
+                    Step::Position { stones, to_play } => {
+                        self.game.alloc_position(parent, stones, *to_play)
+                    }
+                };
                 self.game.apply_op(&Op::Attach {
                     node,
                     parent,
@@ -244,10 +268,10 @@ impl GameSession {
                         .sgf(node)
                         .props
                         .iter()
-                        .filter(|p| p.id == "B" || p.id == "W")
+                        .filter(|p| PLAYED.contains(&p.id.as_str()))
                         .cloned()
                         .collect();
-                    props.retain(|p| p.id != "B" && p.id != "W");
+                    props.retain(|p| !PLAYED.contains(&p.id.as_str()));
                     props.splice(0..0, played);
                     adapted = true;
                 }
@@ -335,7 +359,7 @@ impl GameSession {
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use aji_core::game::{LineDiff, SourceLine};
+    use aji_core::game::{LineDiff, SourceLine, Step};
 
     const L3: &str = "(;SZ[19];B[pd];W[dp];B[pp])";
     const L5: &str = "(;SZ[19];B[pd];W[dp];B[pp];W[dd];B[fc])";
@@ -534,6 +558,49 @@ mod tests {
         assert_eq!(s.current_node(), fourth);
         assert_eq!(s.snapshot().node, fourth as u32);
         assert!(s.current_line().contains(&fourth));
+    }
+
+    #[test]
+    fn a_position_step_merges_as_one_node_after_the_tip() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        play(&mut s, "qq");
+        let variation = s.current_node();
+        let changed = s.changed();
+        let merged = s.merge(&line("(;SZ[19];B[pd];W[dp];B[pp];AB[dd][qq]AW[ee]PL[W])"));
+        assert_eq!(merged.diff, LineDiff::Append { from: 3 });
+        let position = s.source_tip().unwrap();
+        assert_eq!(s.game.children(tip), [position, variation]);
+        assert_eq!(
+            s.game.board_at(position).stones().iter().flatten().count(),
+            6
+        );
+        assert_eq!(s.game.to_play(position), Color::White);
+        assert_eq!(s.changed(), changed);
+        let again = s.merge(&line(
+            "(;SZ[19];B[pd];W[dp];B[pp];AB[dd][qq]AW[ee]PL[W];W[cc])",
+        ));
+        assert_eq!(again.diff, LineDiff::Append { from: 4 });
+    }
+
+    #[test]
+    fn a_position_step_is_never_adopted() {
+        let mut s = followed(L3);
+        let tip = main(&s, 3);
+        let incoming = line("(;SZ[19];B[pd];W[dp];B[pp];AB[dd][qq]PL[W])");
+        let Some(Step::Position { stones, to_play }) = incoming.steps.last().cloned() else {
+            panic!("a position");
+        };
+        let owners = s.game.alloc_position(tip, &stones, to_play);
+        s.game.apply_op(&Op::Attach {
+            node: owners,
+            parent: tip,
+            index: 0,
+        });
+        s.merge(&incoming);
+        let tip_now = s.source_tip().unwrap();
+        assert_ne!(tip_now, owners);
+        assert_eq!(s.game.children(tip), [tip_now, owners]);
     }
 
     #[test]
@@ -897,7 +964,14 @@ mod tests {
                 (state % n as u64) as usize
             };
             let mut s = followed(L3);
-            let mut moves = line(L3).moves;
+            let mut moves: Vec<(Color, Move)> = line(L3)
+                .steps
+                .iter()
+                .map(|step| match *step {
+                    Step::Play(color, mv) => (color, mv),
+                    Step::Position { .. } => unreachable!(),
+                })
+                .collect();
             for step in 0..200 {
                 let point = Point {
                     x: next(19) as u8,
@@ -991,7 +1065,7 @@ mod tests {
                 let start = line(L3).start;
                 s.merge(&SourceLine {
                     start,
-                    moves: moves.clone(),
+                    steps: moves.iter().map(|&(c, m)| Step::Play(c, m)).collect(),
                 });
                 assert!(source_line_is_whole(&s), "seed {seed}, step {step}");
             }

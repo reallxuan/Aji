@@ -49,4 +49,12 @@ saveAnalysis: boolean,
 /**
  * The whole-game analysis dialog's last options.
  */
-jobOptions: JobOptions, };
+jobOptions: JobOptions, 
+/**
+ * Board sync is on; it ships off (board sync design, section 9).
+ */
+boardSync: boolean, 
+/**
+ * A minimised Fox is kept behind the other windows without asking.
+ */
+foxKeepBehind: boolean, };

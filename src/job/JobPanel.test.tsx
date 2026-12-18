@@ -23,6 +23,8 @@ const settings = (jobOptions: JobOptions): UiSettings => ({
   showNextMove: true,
   analyseOnOpen: false,
   cacheCapMb: 1024,
+  boardSync: false,
+  foxKeepBehind: false,
   saveAnalysis: false,
   jobOptions,
 });

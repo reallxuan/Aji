@@ -48,28 +48,8 @@ import { RulesControl } from './RulesControl';
 import { SETTINGS_LABEL, SETTINGS_ROW } from './rowClasses';
 import { useSettingsStore } from './settingsStore';
 import { ShortcutsEditor } from './ShortcutsSection';
+import { DEFAULTS } from './defaults';
 
-/** What the controls show before the stored settings arrive; they stay disabled until then. */
-const DEFAULTS: UiSettings = {
-  language: 'system',
-  theme: 'system',
-  discLines: ['winrate', 'scoreLead'],
-  visitLimit: null,
-  defaultRules: { kind: 'chinese' },
-  showCoordinates: true,
-  perspective: 'black',
-  showNextMove: true,
-  analyseOnOpen: false,
-  cacheCapMb: 1024,
-  saveAnalysis: false,
-  jobOptions: {
-    scope: 'line',
-    range: { kind: 'whole' },
-    side: 'both',
-    visits: 500,
-    boost: { on: true, threshold: 10, visits: 3000 },
-  },
-};
 const FIELDS: DiscField[] = ['winrate', 'scoreLead', 'visits'];
 /** The rules control with the settings page's label column. */
 const RULES_LAYOUT = 'settings';
@@ -164,6 +144,7 @@ function SettingsPage() {
   ];
   const onOpen = settings.analyseOnOpen ? 'on' : 'off';
   const writeAnalysis = settings.saveAnalysis ? 'on' : 'off';
+  const boardSync = settings.boardSync ? 'on' : 'off';
   const openPositions: Array<['first' | 'last', string]> = [
     ['first', t('settings.gameStart')],
     ['last', t('panel.last')],
@@ -341,6 +322,19 @@ function SettingsPage() {
           />
           {failedNote(FIELD.cacheCapMb)}
           <Row
+            label={t('settings.boardSync.title')}
+            sub={t('settings.boardSync.sub')}
+            note={failedNote(FIELD.boardSync)}
+          >
+            <Choice
+              label={t('settings.boardSync.title')}
+              value={boardSync}
+              disabled={!loaded}
+              onChange={(choice) => save({ boardSync: choice === 'on' })}
+              options={onOff}
+            />
+          </Row>
+          <Row
             label={t('settings.saveAnalysis.title')}
             sub={t('settings.saveAnalysis.sub')}
             note={failedNote(FIELD.saveAnalysis)}
@@ -474,6 +468,7 @@ const FIELD = {
   analyseOnOpen: 'analyseOnOpen',
   cacheCapMb: 'cacheCapMb',
   saveAnalysis: 'saveAnalysis',
+  boardSync: 'boardSync',
 } as const satisfies Record<string, keyof UiSettings>;
 
 /** How long 保存失败 stays beside a control. */

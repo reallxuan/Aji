@@ -18,6 +18,8 @@ const state: FollowState = {
   lastFetchMs: null,
   nextFetchMs: null,
   error: null,
+  waiting: 0,
+  title: null,
 };
 
 afterEach(() => useFollowStore.setState({ state: null }));

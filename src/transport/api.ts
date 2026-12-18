@@ -1,4 +1,5 @@
 import type { FollowState } from './generated/FollowState';
+import type { SyncWindow } from './generated/SyncWindow';
 import type { ActiveSummary } from './generated/ActiveSummary';
 import type { AnalysisUpdate } from './generated/AnalysisUpdate';
 import type { AppInfo } from './generated/AppInfo';
@@ -46,7 +47,12 @@ export async function getAppInfo(transport: Transport): Promise<AppInfo> {
     const type = (response as { type?: unknown }).type;
     throw new TransportError('internal', `unexpected response type ${String(type)}`);
   }
-  return { version: response.version, os: response.os, arch: response.arch };
+  return {
+    version: response.version,
+    os: response.os,
+    arch: response.arch,
+    boardSync: response.boardSync,
+  };
 }
 
 function unexpected(response: { type?: unknown }): TransportError {
@@ -358,6 +364,27 @@ export const followStop = (transport: Transport) => expectOk(transport, { type: 
 /** Tells the backend whether the interface is visible, which sets how often it fetches. */
 export const followVisible = (transport: Transport, visible: boolean) =>
   expectOk(transport, { type: 'followVisible', visible });
+
+/** The Fox windows that can be synced. */
+export async function getSyncWindows(transport: Transport): Promise<SyncWindow[]> {
+  return (await expectType(transport, { type: 'syncWindows' }, 'syncWindows')).windows;
+}
+
+/** Opens the game in a Fox window and follows it. `note` goes into the root comment. */
+export const syncStart = (
+  transport: Transport,
+  window: string,
+  expectedRevision?: number,
+  note?: string,
+) => gameReply(transport, { type: 'syncStart', window, expectedRevision, note });
+
+/** Keeps the followed Fox window behind the others; `always` from now on. */
+export const syncKeepBehind = (transport: Transport, always: boolean) =>
+  expectOk(transport, { type: 'syncKeepBehind', always });
+
+/** Opens the new game the followed Fox window shows. */
+export const syncReopen = (transport: Transport, expectedRevision?: number) =>
+  gameReply(transport, { type: 'syncReopen', expectedRevision });
 
 export async function getFollowState(transport: Transport): Promise<FollowState | null> {
   return (await expectType(transport, { type: 'followState' }, 'followState')).state;

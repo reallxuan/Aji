@@ -63,7 +63,12 @@
     "liveKeyRejected": "弈客拒绝了其网页客户端里的密钥，可能客户端已经更新，请稍后再试。",
     "liveUnavailable": "弈客没有回应，请稍后再试。",
     "liveNoGame": "没有找到这盘棋的棋谱。",
-    "liveNoPlayer": "弈客的棋手库里没有这个棋手。"
+    "liveNoPlayer": "弈客的棋手库里没有这个棋手。",
+    "syncOff": "棋盘同步已关闭，请在设置中打开。",
+    "syncNoWindow": "这个野狐窗口已经不在了。",
+    "syncUnreadable": "Aji 读不出这个野狐窗口里的棋盘。",
+    "syncMinimised": "野狐已最小化，请先恢复它的窗口，再选择同步野狐。",
+    "syncWaiting": "暂时看不出轮到谁下，请在下一手之后再试。"
   },
   "engine": {
     "state": {
@@ -576,6 +581,10 @@
       "restoreAllBody": "所有快捷键都会恢复为默认。",
       "viewAll": "查看全部快捷键",
       "touchOnly": "请在有键盘的设备上修改"
+    },
+    "boardSync": {
+      "title": "棋盘同步（野狐）",
+      "sub": "只读取屏幕上的野狐棋盘，不向野狐发送任何点击或按键。野狐用户协议禁止未经授权的第三方工具，同步仍可能违反该条款，请自行判断。"
     }
   },
   "game": {
@@ -770,7 +779,8 @@
     "size16": "16 路",
     "size17": "17 路",
     "size18": "18 路",
-    "shortcuts": "快捷键一览"
+    "shortcuts": "快捷键一览",
+    "syncFox": "同步野狐"
   },
   "layout": {
     "panels": {
@@ -942,12 +952,20 @@
     "allBranches": "所有分支"
   },
   "follow": {
+    "waitingMoves_one": "{{count}} 手待同步",
+    "waitingMoves_other": "{{count}} 手待同步",
+    "lastGood": "停在第 {{n}} 手",
+    "newGameDetail": "当前对局已保留",
     "status": {
       "live": "直播中",
       "upcoming": "未开始",
       "failing": "连接失败",
       "finished": "已结束",
-      "otherGame": "已停止跟随"
+      "otherGame": "已停止跟随",
+      "minimised": "野狐已最小化",
+      "unreadable": "看不清棋盘",
+      "newGame": "野狐换了一盘棋",
+      "syncing": "同步野狐"
     },
     "move": "第 {{n}} 手",
     "moveUpdated": "第 {{n}} 手，{{s}} 秒前更新",
@@ -964,7 +982,11 @@
     "stop": "停止跟随",
     "stopShort": "停止",
     "close": "关闭",
-    "following": "跟随中"
+    "following": "跟随中",
+    "keepBehind": "后台继续同步",
+    "always": "总是",
+    "openNew": "打开新对局",
+    "stopSync": "停止同步"
   },
   "live": {
     "sourceNote": "弈客直播 {{link}}",
@@ -1166,5 +1188,15 @@
       "title": "快捷键一览",
       "hint": "在 设置 → 快捷键 中修改"
     }
+  },
+  "sync": {
+    "note": "野狐同步",
+    "failed": "同步野狐失败",
+    "chooseTitle": "同步哪个野狐窗口？",
+    "noneTitle": "没有可同步的野狐对局",
+    "noneBody": "请先在野狐中打开一盘对局（观战或对弈），再选择同步野狐。",
+    "start": "同步",
+    "cancel": "取消",
+    "ok": "好"
   }
 }

@@ -64,6 +64,11 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   liveUnavailable: true,
   liveNoGame: true,
   liveNoPlayer: true,
+  syncOff: true,
+  syncNoWindow: true,
+  syncUnreadable: true,
+  syncMinimised: true,
+  syncWaiting: true,
 };
 
 function isKnownCode(value: unknown): value is ErrorCode {

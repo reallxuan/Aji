@@ -20,6 +20,8 @@ function follow(over: Partial<FollowState> = {}): FollowState {
     lastFetchMs: NOW - 2000,
     nextFetchMs: NOW + 3000,
     error: null,
+    waiting: 0,
+    title: null,
     ...over,
   };
 }
@@ -137,4 +139,52 @@ it('counts the time since the last update', () => {
   renderWithGame(<FollowLine />, { snapshot: atTip });
   act(() => void vi.advanceTimersByTime(3000));
   expect(line()).toHaveTextContent('5 秒前更新');
+});
+
+const fox = (over: Partial<FollowState> = {}) =>
+  follow({ source: 'fox', room: '45851号', link: '', nextFetchMs: null, ...over });
+
+it.each([
+  ['zh-CN', fox(), ['同步野狐', '第 87 手', '停止同步']],
+  ['en', fox(), ['Syncing Fox', 'Move 87', 'Stop']],
+  [
+    'zh-CN',
+    fox({ status: 'minimised', waiting: 3 }),
+    ['野狐已最小化', '3 手待同步', '后台继续同步', '总是'],
+  ],
+  [
+    'en',
+    fox({ status: 'minimised', waiting: 3 }),
+    ['Fox minimised', '3 moves waiting', 'Keep syncing in the background', 'Always'],
+  ],
+  ['zh-CN', fox({ status: 'unreadable' }), ['看不清棋盘', '停在第 87 手']],
+  ['en', fox({ status: 'unreadable' }), ['Cannot read the board', 'Last good move 87']],
+  ['zh-CN', fox({ status: 'newGame' }), ['野狐换了一盘棋', '当前对局已保留', '打开新对局']],
+  ['en', fox({ status: 'newGame' }), ['Another game in Fox', 'This game is kept', 'Open it']],
+] as const)('%s Fox line %o', (language, state, texts) => {
+  useFollowStore.setState({ state });
+  renderWithGame(<FollowLine />, { language, snapshot: atTip });
+  for (const text of texts) expect(line()).toHaveTextContent(text);
+  expect(line()!.textContent).not.toContain('·');
+});
+
+it('keeps Fox behind, now or always', async () => {
+  useFollowStore.setState({ state: fox({ status: 'minimised', waiting: 2 }) });
+  const { requests } = renderWithGame(<FollowLine />, {
+    snapshot: atTip,
+    answer: (request) => (request.type === 'syncKeepBehind' ? { type: 'ok' } : undefined),
+  });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '后台继续同步' })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '总是' })));
+  expect(requests.filter((r) => r.type === 'syncKeepBehind')).toEqual([
+    { type: 'syncKeepBehind', always: false },
+    { type: 'syncKeepBehind', always: true },
+  ]);
+});
+
+it('opens the new game Fox shows', async () => {
+  useFollowStore.setState({ state: fox({ status: 'newGame' }) });
+  const { requests } = renderWithGame(<FollowLine />, { snapshot: atTip });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '打开新对局' })));
+  expect(requests.filter((r) => r.type === 'syncReopen')).toHaveLength(1);
 });

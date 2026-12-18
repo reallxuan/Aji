@@ -594,6 +594,36 @@ impl Game {
         Ok(self.alloc(move_props(color, mv), tryout))
     }
 
+    /// Allocates a detached node whose setup stones turn `parent`'s board into `stones` (row by
+    /// row), with `to_play` to move: a position a source reached in an order it cannot prove.
+    pub fn alloc_position(
+        &mut self,
+        parent: NodeId,
+        stones: &[Option<Color>],
+        to_play: Color,
+    ) -> NodeId {
+        let size = usize::from(self.size().get());
+        let board = self.board_at(parent);
+        let mut sgf = SgfNode::default();
+        for (i, &stone) in stones.iter().enumerate() {
+            let point = Point {
+                x: (i % size) as u8,
+                y: (i / size) as u8,
+            };
+            if board.get(point) == stone {
+                continue;
+            }
+            let id = match stone {
+                Some(Color::Black) => "AB",
+                Some(Color::White) => "AW",
+                None => "AE",
+            };
+            sgf.push(id, [sgf_point(point)]);
+        }
+        sgf.push("PL", [to_play.gtp().to_owned()]);
+        self.alloc(sgf.props, false)
+    }
+
     /// Allocates a detached node holding one move, without checking that it is legal: a
     /// source's record is kept as it was played.
     pub fn alloc_move(&mut self, color: Color, mv: Move) -> NodeId {

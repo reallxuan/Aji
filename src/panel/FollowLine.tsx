@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { navigate } from '../game/actions';
+import { navigate, syncFoxWindow } from '../game/actions';
 import { useGameStore } from '../game/gameStore';
 import { useActionContext } from '../game/useActionContext';
 import { useFollowStore } from '../live/followStore';
-import { followStop } from '../transport/api';
+import { followStop, syncKeepBehind } from '../transport/api';
 import type { FollowStatus } from '../transport/generated/FollowStatus';
 
 const DOT: Record<FollowStatus, string> = {
@@ -13,6 +13,9 @@ const DOT: Record<FollowStatus, string> = {
   failing: 'bg-score',
   finished: 'bg-engine-ok',
   otherGame: 'bg-score',
+  minimised: 'bg-text-muted',
+  unreadable: 'bg-score',
+  newGame: 'bg-score',
 };
 
 /** The time now, once a second while `ticking`. */
@@ -77,7 +80,17 @@ export function FollowLine({ narrow = false }: { narrow?: boolean }) {
     case 'otherGame':
       detail = t('follow.otherGameDetail');
       break;
+    case 'minimised':
+      detail = t('follow.waitingMoves', { count: state.waiting });
+      break;
+    case 'unreadable':
+      detail = t('follow.lastGood', { n: state.moves });
+      break;
+    case 'newGame':
+      detail = t('follow.newGameDetail');
+      break;
   }
+  const fox = state.source === 'fox';
   const away = !ended && sourceTip !== null && node !== sourceTip;
   const stop = () => {
     // A finished line closes at once; the backend confirms with its event.
@@ -93,7 +106,9 @@ export function FollowLine({ narrow = false }: { narrow?: boolean }) {
     >
       <span className="flex items-center gap-1.5 font-medium whitespace-nowrap">
         <span aria-hidden className={`size-2 flex-none rounded-full ${DOT[state.status]}`} />
-        {t(`follow.status.${state.status}`)}
+        {state.source === 'fox' && state.status === 'live'
+          ? t('follow.status.syncing')
+          : t(`follow.status.${state.status}`)}
       </span>
       <span className="min-w-0 flex-1 truncate text-text-muted">{detail}</span>
       {unseen > 0 && !ended && (
@@ -114,13 +129,46 @@ export function FollowLine({ narrow = false }: { narrow?: boolean }) {
           {narrow ? t('follow.toLastShort') : t('follow.toLast')}
         </button>
       )}
+      {fox && state.status === 'minimised' && (
+        <>
+          <button
+            type="button"
+            className="rounded-md border border-hairline px-2 py-0.5 whitespace-nowrap hover:bg-divider-soft"
+            onClick={() => void syncKeepBehind(ctx.transport, false).catch(() => undefined)}
+          >
+            {t('follow.keepBehind')}
+          </button>
+          <button
+            type="button"
+            className="rounded-md px-2 py-0.5 whitespace-nowrap text-text-muted hover:bg-divider-soft hover:text-text"
+            onClick={() => void syncKeepBehind(ctx.transport, true).catch(() => undefined)}
+          >
+            {t('follow.always')}
+          </button>
+        </>
+      )}
+      {fox && state.status === 'newGame' && (
+        <button
+          type="button"
+          className="rounded-md border border-hairline px-2 py-0.5 whitespace-nowrap hover:bg-divider-soft"
+          onClick={() => void syncFoxWindow(ctx, { reopen: true })}
+        >
+          {t('follow.openNew')}
+        </button>
+      )}
       <button
         type="button"
-        aria-label={ended ? t('follow.close') : t('follow.stop')}
+        aria-label={ended ? t('follow.close') : fox ? t('follow.stopSync') : t('follow.stop')}
         className="rounded-md px-2 py-0.5 whitespace-nowrap text-text-muted hover:bg-divider-soft hover:text-text"
         onClick={stop}
       >
-        {ended ? t('follow.close') : narrow ? t('follow.stopShort') : t('follow.stop')}
+        {ended
+          ? t('follow.close')
+          : narrow
+            ? t('follow.stopShort')
+            : fox
+              ? t('follow.stopSync')
+              : t('follow.stop')}
       </button>
     </div>
   );

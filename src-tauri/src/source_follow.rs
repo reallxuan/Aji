@@ -11,7 +11,7 @@ use aji_core::game::{LineDiff, SourceLine};
 use aji_core::sgf::{SgfNode, SgfProp, SgfTree, parse_sgf, write_sgf};
 use aji_live::yike::YikeSource;
 use aji_live::{LiveError, LiveRecord, LiveStatus, RoomId};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc};
 use tokio::task::AbortHandle;
 
 use crate::follow;
@@ -56,12 +56,35 @@ pub enum StopReason {
     Quit,
 }
 
+/// One report from a source that pushes its line, such as Fox's window: the line when it is
+/// known, and how the source is doing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Update {
+    pub line: Option<SourceLine>,
+    pub status: FollowStatus,
+    pub waiting: u32,
+    pub result: Option<String>,
+    pub title: Option<String>,
+    /// The source's own move number, which a game synced mid-way counts from its real start.
+    pub number: Option<u32>,
+    /// The source shows a position but not yet whose turn it is.
+    pub held: bool,
+}
+
+/// What ends a pushed source: its capture thread or its replay.
+pub type OnStop = Box<dyn FnOnce() + Send>;
+
 /// The one follow the backend runs, if any.
 pub struct SourceFollow {
     state: Option<FollowState>,
     task: Option<AbortHandle>,
+    /// Counts follows, so a task stops only its own follow.
+    task_id: u64,
+    on_stop: Option<OnStop>,
     visible: bool,
     wake: Arc<Notify>,
+    /// The Fox window followed, for `syncKeepBehind` and `syncReopen`.
+    pub(crate) fox: Option<crate::fox_sync::FoxFollow>,
 }
 
 impl Default for SourceFollow {
@@ -69,13 +92,16 @@ impl Default for SourceFollow {
         SourceFollow {
             state: None,
             task: None,
+            task_id: 0,
+            on_stop: None,
             visible: true,
             wake: Arc::new(Notify::new()),
+            fox: None,
         }
     }
 }
 
-fn lock(ctx: &AppContext) -> std::sync::MutexGuard<'_, SourceFollow> {
+pub(crate) fn lock(ctx: &AppContext) -> std::sync::MutexGuard<'_, SourceFollow> {
     ctx.source_follow.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -104,10 +130,13 @@ fn emit(ctx: &AppContext, state: Option<FollowState>) {
     ctx.events.emit(AppEvent::FollowState { state });
 }
 
-/// Updates the running follow's state and tells the clients.
-fn update(ctx: &AppContext, change: impl FnOnce(&mut FollowState)) {
+/// Updates follow `id`'s state, if it still runs, and tells the clients.
+fn update(ctx: &AppContext, id: u64, change: impl FnOnce(&mut FollowState)) {
     let state = {
         let mut follow = lock(ctx);
+        if follow.task_id != id {
+            return;
+        }
         let Some(state) = follow.state.as_mut() else {
             return;
         };
@@ -117,50 +146,121 @@ fn update(ctx: &AppContext, change: impl FnOnce(&mut FollowState)) {
     emit(ctx, Some(state));
 }
 
-/// Starts following `source` for the open game, ending any other follow.
+/// Ends any follow and starts a new one with `state`; `spawn` gets its id. The state goes out
+/// before the task can report anything.
+fn begin(
+    ctx: &AppContext,
+    state: FollowState,
+    on_stop: Option<OnStop>,
+    fox: Option<crate::fox_sync::FoxFollow>,
+    spawn: impl FnOnce(u64) -> tokio::task::JoinHandle<()>,
+) {
+    let previous = {
+        let mut follow = lock(ctx);
+        if let Some(task) = follow.task.take() {
+            task.abort();
+        }
+        follow.task_id += 1;
+        follow.state = Some(state.clone());
+        follow.fox = fox;
+        // The first state goes out before the task can report anything, and the task starts
+        // under the same lock, so no stop can fall between the two.
+        emit(ctx, Some(state));
+        let id = follow.task_id;
+        follow.task = Some(spawn(id).abort_handle());
+        std::mem::replace(&mut follow.on_stop, on_stop)
+    };
+    if let Some(stop) = previous {
+        stop();
+    }
+}
+
+fn first_state(info: FollowInfo, status: FollowStatus, moves: u32) -> FollowState {
+    FollowState {
+        source: info.source,
+        room: info.room,
+        link: info.link,
+        status,
+        moves,
+        result: None,
+        last_fetch_ms: None,
+        next_fetch_ms: None,
+        error: None,
+        waiting: 0,
+        title: None,
+    }
+}
+
+/// Starts fetching `source` for the game of `revision` (the revision the open returned, so a
+/// game opened meanwhile is never taken for it), ending any other follow.
 pub async fn start(
     ctx: &AppContext,
     source: Arc<dyn LineSource>,
     info: FollowInfo,
     status: FollowStatus,
+    revision: u64,
 ) {
-    let revision = ctx.game.lock().await.game_revision;
-    let state = FollowState {
-        source: info.source,
-        room: info.room,
-        link: info.link,
-        status,
-        moves: ctx.game.lock().await.source_len(),
-        result: None,
-        last_fetch_ms: None,
-        next_fetch_ms: None,
-        error: None,
+    let moves = ctx.game.lock().await.source_len();
+    let live = match status {
+        FollowStatus::Upcoming => LiveStatus::Upcoming,
+        _ => LiveStatus::Live,
     };
-    {
-        let mut follow = lock(ctx);
-        if let Some(task) = follow.task.take() {
-            task.abort();
-        }
-        follow.state = Some(state.clone());
-        let live = match status {
-            FollowStatus::Upcoming => LiveStatus::Upcoming,
-            _ => LiveStatus::Live,
-        };
-        let task = tokio::spawn(run(ctx.clone(), source, revision, live));
-        follow.task = Some(task.abort_handle());
-    }
-    emit(ctx, Some(state));
+    let ctx2 = ctx.clone();
+    begin(
+        ctx,
+        first_state(info, status, moves),
+        None,
+        None,
+        move |id| tokio::spawn(run(ctx2, id, source, revision, live)),
+    );
+}
+
+/// Starts following a source that pushes its updates on `updates`, for the game of `revision`.
+/// `on_stop` ends the source when the follow ends.
+pub async fn start_stream(
+    ctx: &AppContext,
+    info: FollowInfo,
+    updates: mpsc::Receiver<Update>,
+    on_stop: OnStop,
+    fox: Option<crate::fox_sync::FoxFollow>,
+    revision: u64,
+) {
+    let moves = ctx.game.lock().await.source_len();
+    let ctx2 = ctx.clone();
+    begin(
+        ctx,
+        first_state(info, FollowStatus::Live, moves),
+        Some(on_stop),
+        fox,
+        move |id| tokio::spawn(run_stream(ctx2, id, updates, revision)),
+    );
 }
 
 /// Ends the follow without waiting for its task and without the game lock. A finished or
 /// restarted follow leaves its last state for the line to show until `FollowStop` clears it.
 pub fn stop(ctx: &AppContext, reason: StopReason) {
-    let state = {
+    stop_if(ctx, None, reason);
+}
+
+/// Ends follow `id` only: a task never ends a newer follow.
+fn stop_own(ctx: &AppContext, id: u64, reason: StopReason) {
+    stop_if(ctx, Some(id), reason);
+}
+
+fn stop_if(ctx: &AppContext, id: Option<u64>, reason: StopReason) {
+    let (state, on_stop) = {
         let mut follow = lock(ctx);
+        if id.is_some_and(|id| id != follow.task_id) {
+            return;
+        }
         let running = follow.task.take();
         if let Some(task) = &running {
             task.abort();
         }
+        // The stopped task's id is retired, so nothing it still does counts.
+        follow.task_id += 1;
+        follow.fox = None;
+        let on_stop = follow.on_stop.take();
         let last = match reason {
             StopReason::Finished | StopReason::Restart => follow.state.take().map(|mut s| {
                 if reason == StopReason::Restart {
@@ -171,14 +271,21 @@ pub fn stop(ctx: &AppContext, reason: StopReason) {
             }),
             _ => {
                 if running.is_none() && follow.state.is_none() {
+                    drop(follow);
+                    if let Some(stop) = on_stop {
+                        stop();
+                    }
                     return;
                 }
                 None
             }
         };
         follow.state = last.clone();
-        last
+        (last, on_stop)
     };
+    if let Some(stop) = on_stop {
+        stop();
+    }
     emit(ctx, state);
 }
 
@@ -194,7 +301,13 @@ fn error_code(error: &LiveError) -> ErrorCode {
     ProtocolError::from(error.clone()).code
 }
 
-async fn run(ctx: AppContext, source: Arc<dyn LineSource>, mut revision: u64, live: LiveStatus) {
+async fn run(
+    ctx: AppContext,
+    id: u64,
+    source: Arc<dyn LineSource>,
+    mut revision: u64,
+    live: LiveStatus,
+) {
     let mut status = live;
     let mut failures = 0;
     loop {
@@ -203,7 +316,7 @@ async fn run(ctx: AppContext, source: Arc<dyn LineSource>, mut revision: u64, li
             (follow.visible, Arc::clone(&follow.wake))
         };
         let wait = next_wait(status, visible, failures);
-        update(&ctx, |s| {
+        update(&ctx, id, |s| {
             s.next_fetch_ms = Some(now_ms() + wait.as_millis() as u64)
         });
         tokio::select! {
@@ -213,7 +326,7 @@ async fn run(ctx: AppContext, source: Arc<dyn LineSource>, mut revision: u64, li
         match source.fetch().await {
             Err(error) => {
                 failures += 1;
-                update(&ctx, |s| {
+                update(&ctx, id, |s| {
                     s.status = FollowStatus::Failing;
                     s.error = Some(error_code(&error));
                 });
@@ -221,51 +334,116 @@ async fn run(ctx: AppContext, source: Arc<dyn LineSource>, mut revision: u64, li
             Ok(fetched) => {
                 failures = 0;
                 status = fetched.status;
-                match round(&ctx, fetched, revision).await {
-                    Some(next) => revision = next,
-                    None => return,
+                let Some(next) =
+                    merge_line(&ctx, id, &fetched.line, fetched.record.as_deref(), revision).await
+                else {
+                    return;
+                };
+                revision = next;
+                if fetched.status == LiveStatus::Finished {
+                    finish(&ctx, id, fetched.result).await;
+                    return;
                 }
+                let moves = ctx.game.lock().await.source_len();
+                update(&ctx, id, |s| {
+                    s.status = match fetched.status {
+                        LiveStatus::Upcoming => FollowStatus::Upcoming,
+                        _ => FollowStatus::Live,
+                    };
+                    s.moves = moves;
+                    s.last_fetch_ms = Some(now_ms());
+                    s.error = None;
+                });
             }
         }
     }
 }
 
-/// Merges one answer into the game. Returns the game revision to follow next, or `None` once
-/// the follow ended.
-async fn round(ctx: &AppContext, fetched: Fetched, revision: u64) -> Option<u64> {
+async fn run_stream(
+    ctx: AppContext,
+    id: u64,
+    mut updates: mpsc::Receiver<Update>,
+    mut revision: u64,
+) {
+    while let Some(next) = updates.recv().await {
+        if let Some(line) = &next.line {
+            let Some(merged) = merge_line(&ctx, id, line, None, revision).await else {
+                return;
+            };
+            revision = merged;
+        }
+        if next.status == FollowStatus::Finished {
+            finish(&ctx, id, next.result).await;
+            return;
+        }
+        let moves = match next.number {
+            Some(number) => number,
+            None => ctx.game.lock().await.source_len(),
+        };
+        update(&ctx, id, |s| {
+            s.status = next.status;
+            s.waiting = next.waiting;
+            s.title = next.title;
+            s.moves = moves;
+            s.last_fetch_ms = Some(now_ms());
+            s.error = None;
+        });
+    }
+    // The source ended (Fox closed): the game stays as it is.
+    let mut session = ctx.game.lock().await;
+    if session.game_revision == revision && session.is_following() {
+        session.end_source();
+        publish(&ctx, &session, false, false).await;
+    }
+    drop(session);
+    stop_own(&ctx, id, StopReason::Stopped);
+}
+
+/// Merges one line into the game of `revision`. Returns the game revision to follow next, or
+/// `None` once the follow ended.
+async fn merge_line(
+    ctx: &AppContext,
+    id: u64,
+    line: &SourceLine,
+    record: Option<&str>,
+    revision: u64,
+) -> Option<u64> {
     let mut session = ctx.game.lock().await;
     if session.game_revision != revision {
-        stop(ctx, StopReason::OtherGame);
+        stop_own(ctx, id, StopReason::OtherGame);
         return None;
     }
-    let (line, tree, current) = (
+    let (line_revision, tree, current) = (
         session.line_revision,
         session.tree_revision,
         session.current_node(),
     );
-    let merged = session.merge(&fetched.line);
-    let mut revision = revision;
+    let merged = session.merge(line);
     if merged.diff == LineDiff::Restart {
-        let reopened = (session.source_len() == 0 && !session.changed())
-            .then_some(fetched.record.as_deref())
-            .flatten()
-            .and_then(|sgf| reopen(&session, sgf));
+        // Only a game the source started, untouched and still without moves, takes its real
+        // start (an upcoming room with handicap stones).
+        let reopened =
+            (session.source_tip().is_some() && session.source_len() == 0 && !session.changed())
+                .then_some(record)
+                .flatten()
+                .and_then(|sgf| reopen(&session, sgf));
         let Some(next) = reopened else {
             session.end_source();
             publish(ctx, &session, false, false).await;
-            stop(ctx, StopReason::Restart);
+            stop_own(ctx, id, StopReason::Restart);
             return None;
         };
         follow::stop_job(ctx).await;
         session.replace(next);
-        revision = session.game_revision;
         publish(ctx, &session, false, true).await;
         ctx.events.emit(AppEvent::GameTree {
             tree: session.tree(),
         });
         push_trend(ctx, &session, TrendChange::Reset).await;
-    } else if merged.diff != LineDiff::Same {
-        let line_changed = session.line_revision != line;
+        return Some(session.game_revision);
+    }
+    if merged.diff != LineDiff::Same {
+        let line_changed = session.line_revision != line_revision;
         publish(
             ctx,
             &session,
@@ -291,38 +469,33 @@ async fn round(ctx: &AppContext, fetched: Fetched, revision: u64) -> Option<u64>
             }
         }
     }
-    let moves = session.source_len();
-    if fetched.status == LiveStatus::Finished {
-        if let Some(result) = &fetched.result {
-            session.write_result(result);
-        }
-        session.end_source();
-        publish(ctx, &session, false, false).await;
-        update(ctx, |s| {
-            s.status = FollowStatus::Finished;
-            s.moves = moves;
-            s.result.clone_from(&fetched.result);
-            s.last_fetch_ms = Some(now_ms());
-            s.error = None;
-        });
-        stop(ctx, StopReason::Finished);
-        return None;
-    }
-    update(ctx, |s| {
-        s.status = match fetched.status {
-            LiveStatus::Upcoming => FollowStatus::Upcoming,
-            _ => FollowStatus::Live,
-        };
-        s.moves = moves;
-        s.last_fetch_ms = Some(now_ms());
-        s.error = None;
-    });
     Some(revision)
 }
 
-/// The game of `sgf`, followed from its own start, at its last move.
+/// The source ended the game: its result goes on the root, and the follow ends.
+async fn finish(ctx: &AppContext, id: u64, result: Option<String>) {
+    let mut session = ctx.game.lock().await;
+    if let Some(result) = &result {
+        session.write_result(result);
+    }
+    session.end_source();
+    let moves = session.source_len();
+    publish(ctx, &session, false, false).await;
+    drop(session);
+    update(ctx, id, |s| {
+        s.status = FollowStatus::Finished;
+        s.moves = moves;
+        s.result = result;
+        s.last_fetch_ms = Some(now_ms());
+        s.error = None;
+    });
+    stop_own(ctx, id, StopReason::Finished);
+}
+
+/// The game of `sgf`, followed from its own start, at its last move, under the old game's name.
 fn reopen(old: &GameSession, sgf: &str) -> Option<GameSession> {
-    let mut next = GameSession::open("live.sgf", sgf.as_bytes(), old.rules()).ok()?;
+    let name = format!("{}.sgf", old.name().unwrap_or("live"));
+    let mut next = GameSession::open(&name, sgf.as_bytes(), old.rules()).ok()?;
     next.open_at_end();
     next.begin_source();
     Some(next)
@@ -408,6 +581,7 @@ impl LineSource for YikeLine {
 mod tests {
     use std::collections::VecDeque;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     use aji_core::game::{AnalysisRules, SourceLine};
@@ -494,13 +668,14 @@ mod tests {
         let events = Arc::new(Recorded::default());
         let ctx = ctx_with(events.clone());
         let mut session =
-            GameSession::open("live.sgf", sgf.as_bytes(), AnalysisRules::Chinese).unwrap();
+            GameSession::open("yike-1.sgf", sgf.as_bytes(), AnalysisRules::Chinese).unwrap();
         session.open_at_end();
         session.begin_source();
         install_game(&ctx, session, Vec::new(), None, None)
             .await
             .unwrap();
-        start(&ctx, source, info(), status).await;
+        let revision = ctx.game.lock().await.game_revision;
+        start(&ctx, source, info(), status, revision).await;
         (ctx, events)
     }
 
@@ -647,6 +822,189 @@ mod tests {
         assert!(state(&ctx).is_none());
     }
 
+    /// A context whose game is `sgf`, followed from Fox through a channel the test feeds.
+    async fn streaming(
+        sgf: &str,
+    ) -> (
+        AppContext,
+        Arc<Recorded>,
+        mpsc::Sender<Update>,
+        Arc<AtomicBool>,
+    ) {
+        let events = Arc::new(Recorded::default());
+        let ctx = ctx_with(events.clone());
+        let mut session =
+            GameSession::open("fox-1.sgf", sgf.as_bytes(), AnalysisRules::Chinese).unwrap();
+        session.open_at_end();
+        session.begin_source_with(true);
+        install_game(&ctx, session, Vec::new(), None, None)
+            .await
+            .unwrap();
+        let revision = ctx.game.lock().await.game_revision;
+        let (sender, updates) = mpsc::channel(8);
+        let stopped = Arc::new(AtomicBool::new(false));
+        let flag = stopped.clone();
+        let info = FollowInfo {
+            source: FollowSource::Fox,
+            room: "1号".into(),
+            link: String::new(),
+        };
+        let on_stop: OnStop = Box::new(move || flag.store(true, Ordering::SeqCst));
+        start_stream(&ctx, info, updates, on_stop, None, revision).await;
+        (ctx, events, sender, stopped)
+    }
+
+    fn fox(sgf: Option<&str>, status: FollowStatus) -> Update {
+        Update {
+            line: sgf.map(|sgf| fetched(sgf, LiveStatus::Live).line),
+            status,
+            waiting: 0,
+            result: None,
+            title: Some("> [高级房1] > 1号对弈房 观战中[第3手] - 升降级".into()),
+            number: None,
+            held: false,
+        }
+    }
+
+    async fn settle() {
+        sleep(Duration::from_millis(50)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_merges_each_update() {
+        let (ctx, _, sender, _) = streaming(ONE).await;
+        sender
+            .send(fox(Some(TWO), FollowStatus::Live))
+            .await
+            .unwrap();
+        sender
+            .send(fox(Some(THREE), FollowStatus::Live))
+            .await
+            .unwrap();
+        settle().await;
+        assert_eq!(ctx.game.lock().await.source_len(), 3);
+        let state = state(&ctx).unwrap();
+        assert_eq!(
+            (state.source, state.status, state.moves),
+            (FollowSource::Fox, FollowStatus::Live, 3)
+        );
+        assert!(state.title.unwrap().contains("1号对弈房"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_shows_the_sources_move_number() {
+        let (ctx, _, sender, _) = streaming(ONE).await;
+        let mut update = fox(Some(TWO), FollowStatus::Live);
+        update.number = Some(121);
+        sender.send(update).await.unwrap();
+        settle().await;
+        assert_eq!(state(&ctx).unwrap().moves, 121);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_retires_the_follows_id() {
+        let (ctx, _, _sender, _) = streaming(ONE).await;
+        let id = lock(&ctx).task_id;
+        stop(&ctx, StopReason::Stopped);
+        assert_ne!(lock(&ctx).task_id, id);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unreadable_update_keeps_the_game_and_shows_the_state() {
+        let (ctx, _, sender, _) = streaming(TWO).await;
+        sender
+            .send(fox(Some(TWO), FollowStatus::Unreadable))
+            .await
+            .unwrap();
+        settle().await;
+        assert_eq!(state(&ctx).unwrap().status, FollowStatus::Unreadable);
+        assert_eq!(ctx.game.lock().await.source_len(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn minimised_reports_waiting_moves() {
+        let (ctx, _, sender, _) = streaming(TWO).await;
+        let mut update = fox(Some(TWO), FollowStatus::Minimised);
+        update.waiting = 3;
+        sender.send(update).await.unwrap();
+        settle().await;
+        let state = state(&ctx).unwrap();
+        assert_eq!((state.status, state.waiting), (FollowStatus::Minimised, 3));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_game_pauses_and_keeps_the_game() {
+        let (ctx, _, sender, stopped) = streaming(TWO).await;
+        sender
+            .send(fox(Some(TWO), FollowStatus::NewGame))
+            .await
+            .unwrap();
+        settle().await;
+        assert_eq!(state(&ctx).unwrap().status, FollowStatus::NewGame);
+        assert!(ctx.game.lock().await.is_following());
+        assert!(!stopped.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fox_move_makes_the_game_unsaved_and_saving_clears_it() {
+        let (ctx, _, sender, _) = streaming(ONE).await;
+        assert!(!ctx.game.lock().await.changed());
+        sender
+            .send(fox(Some(TWO), FollowStatus::Live))
+            .await
+            .unwrap();
+        settle().await;
+        let mut session = ctx.game.lock().await;
+        assert!(session.changed());
+        assert!(session.snapshot().changed);
+        let kept = session.last_kept();
+        session.mark_saved(kept, false);
+        assert!(!session.changed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stopping_a_stream_calls_on_stop() {
+        let (ctx, _, _sender, stopped) = streaming(ONE).await;
+        stop(&ctx, StopReason::Stopped);
+        assert!(stopped.load(Ordering::SeqCst));
+        assert!(state(&ctx).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_closed_source_ends_the_follow_and_keeps_the_game() {
+        let (ctx, events, sender, _) = streaming(ONE).await;
+        sender
+            .send(fox(Some(TWO), FollowStatus::Live))
+            .await
+            .unwrap();
+        drop(sender);
+        settle().await;
+        assert!(state(&ctx).is_none());
+        assert_eq!(states(&events).pop(), Some(None));
+        let session = ctx.game.lock().await;
+        assert_eq!(session.source_len(), 2);
+        assert!(!session.is_following());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_task_cannot_stop_a_newer_follow() {
+        let (ctx, _, _old, _) = streaming(ONE).await;
+        let old = lock(&ctx).task_id;
+        let (_, _, _new, _) = {
+            let (sender, updates) = mpsc::channel(8);
+            let revision = ctx.game.lock().await.game_revision;
+            let info = FollowInfo {
+                source: FollowSource::Fox,
+                room: "2号".into(),
+                link: String::new(),
+            };
+            start_stream(&ctx, info, updates, Box::new(|| {}), None, revision).await;
+            ((), (), sender, ())
+        };
+        stop_own(&ctx, old, StopReason::OtherGame);
+        assert_eq!(state(&ctx).unwrap().room, "2号");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_restart_stops_with_a_message() {
         let source = Fake::new(vec![Ok(fetched("(;SZ[13];B[dd])", LiveStatus::Live))]);
@@ -672,6 +1030,7 @@ mod tests {
         let (ctx, events) = following("(;GM[1]FF[4]SZ[19])", source, FollowStatus::Upcoming).await;
         sleep(Duration::from_secs(31)).await;
         assert_eq!(ctx.game.lock().await.source_len(), 1);
+        assert_eq!(ctx.game.lock().await.name(), Some("yike-1"));
         sleep(Duration::from_secs(10)).await;
         assert_eq!(ctx.game.lock().await.source_len(), 2);
         assert_eq!(
@@ -757,7 +1116,7 @@ mod tests {
         record.sgf = String::new();
         let sgf = live_record_sgf(&record, None);
         let tree = parse_sgf(&sgf).unwrap().games.into_iter().next().unwrap();
-        assert!(SourceLine::from_sgf(&tree).unwrap().moves.is_empty());
+        assert!(SourceLine::from_sgf(&tree).unwrap().steps.is_empty());
     }
 
     #[test]
@@ -775,7 +1134,7 @@ mod tests {
         session.begin_source();
         let line = yike_line(&record, None).unwrap();
         assert_eq!(session.merge(&line).diff, aji_core::game::LineDiff::Same);
-        assert_eq!(session.source_len(), line.moves.len() as u32);
+        assert_eq!(session.source_len(), line.steps.len() as u32);
 
         // An operator's correction: the last move replaced by another.
         let mut corrected = record.clone();

@@ -29,4 +29,4 @@ page?: number, } | { "type": "liveSearchPlayers", name: string, } | { "type": "l
  * The line the interface adds to the root comment: the source's name and the room's
  * link, in the interface's language.
  */
-note?: string, } | { "type": "followStop" } | { "type": "followVisible", visible: boolean, } | { "type": "followState" } | { "type": "liveHistoryOpen", expectedRevision?: number, gid: string, };
+note?: string, } | { "type": "followStop" } | { "type": "followVisible", visible: boolean, } | { "type": "followState" } | { "type": "syncWindows" } | { "type": "syncStart", expectedRevision?: number, window: string, note?: string, } | { "type": "syncKeepBehind", always: boolean, } | { "type": "syncReopen", expectedRevision?: number, } | { "type": "liveHistoryOpen", expectedRevision?: number, gid: string, };
