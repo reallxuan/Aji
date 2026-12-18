@@ -1,3 +1,4 @@
+import { useFollowStore } from './followStore';
 import { type FormEvent, type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -70,8 +71,8 @@ export function LivePanel(): ReactNode {
   const setSide = (next: LiveSide) => useLiveStore.setState({ side: next });
   const errorText = (code: string) => t(`errors.${code}`);
 
-  const open = async (id: string) => {
-    const opened = await openLive(ctx, id);
+  const open = async (id: string, link?: string) => {
+    const opened = await openLive(ctx, id, link);
     if (opened !== null) useLiveStore.setState({ openedLive: { id, gameRevision: opened } });
   };
   const openArchive = async (id: string) => {
@@ -83,33 +84,41 @@ export function LivePanel(): ReactNode {
     void searchPlayers(ctx.transport, live.name);
   };
 
+  // A follow that ended (finished, another game) no longer marks its room.
+  const following = useFollowStore((s) =>
+    s.state && s.state.status !== 'finished' && s.state.status !== 'otherGame' ? s.state : null,
+  );
   const rows = liveRows(live);
   const isCurrent = (opened: { id: string; gameRevision: number } | null, id: string) =>
     opened !== null && opened.id === id && opened.gameRevision === gameRevision;
 
   const renderRow = (game: LiveGame) => {
     const current = isCurrent(live.openedLive, game.id);
+    const followed = following?.room === game.id;
     return (
       <li key={game.id}>
         <button
           type="button"
           data-live-game={game.id}
           aria-current={current ? 'true' : undefined}
+          data-followed={followed ? 'true' : undefined}
           title={game.relayedBy ? t('live.relayedBy', { name: game.relayedBy }) : undefined}
           className={rowClass(current)}
-          onClick={() => void open(game.id)}
+          onClick={() => void open(game.id, game.link)}
         >
           <span className="flex items-center gap-1.5 text-[0.75rem] text-text-muted">
-            {game.status === 'live' && (
+            {(game.status === 'live' || followed) && (
               <>
                 <span
                   aria-hidden="true"
                   className="size-1.5 flex-none animate-pulse rounded-full bg-engine-error"
                 />
-                <span className="text-engine-error">{t('live.liveNow')}</span>
+                <span className="text-engine-error">
+                  {followed ? t('follow.following') : t('live.liveNow')}
+                </span>
               </>
             )}
-            {game.status === 'upcoming' && <span>{game.startTime}</span>}
+            {game.status === 'upcoming' && !followed && <span>{game.startTime}</span>}
             {game.status === 'finished' && <span>{game.date}</span>}
           </span>
           <span className="flex min-w-0 flex-col">

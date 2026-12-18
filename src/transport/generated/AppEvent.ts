@@ -3,6 +3,7 @@ import type { AnalysisUpdate } from "./AnalysisUpdate";
 import type { CacheStats } from "./CacheStats";
 import type { ConsoleLine } from "./ConsoleLine";
 import type { EngineState } from "./EngineState";
+import type { FollowState } from "./FollowState";
 import type { GameSnapshot } from "./GameSnapshot";
 import type { GameTree } from "./GameTree";
 import type { JobProgress } from "./JobProgress";
@@ -16,4 +17,4 @@ import type { UiSettings } from "./UiSettings";
 /**
  * A message the engine side pushes to the UI without being asked, tagged the same way.
  */
-export type AppEvent = { "type": "engineState", engine: EngineState, } | { "type": "analysisUpdate", analysis: AnalysisUpdate, } | { "type": "analysisRejected", rejection: Rejection, } | { "type": "setupProgress", job: JobSnapshot, } | { "type": "settingsChanged", settings: UiSettings, } | { "type": "gameSnapshot", snapshot: GameSnapshot, } | { "type": "gameTree", tree: GameTree, } | { "type": "gameTrend", reason: TrendChange, revision: number, nodes: Array<TrendNode>, } | { "type": "trendNodes", revision: number, nodes: Array<TrendNodeUpdate>, } | { "type": "jobProgress", progress: JobProgress, } | { "type": "cacheStatus", status: CacheStats, } | { "type": "engineConsoleLines", lines: Array<ConsoleLine>, };
+export type AppEvent = { "type": "engineState", engine: EngineState, } | { "type": "analysisUpdate", analysis: AnalysisUpdate, } | { "type": "analysisRejected", rejection: Rejection, } | { "type": "setupProgress", job: JobSnapshot, } | { "type": "settingsChanged", settings: UiSettings, } | { "type": "gameSnapshot", snapshot: GameSnapshot, } | { "type": "gameTree", tree: GameTree, } | { "type": "gameTrend", reason: TrendChange, revision: number, nodes: Array<TrendNode>, } | { "type": "trendNodes", revision: number, nodes: Array<TrendNodeUpdate>, } | { "type": "jobProgress", progress: JobProgress, } | { "type": "cacheStatus", status: CacheStats, } | { "type": "engineConsoleLines", lines: Array<ConsoleLine>, } | { "type": "followState", state: FollowState | null, };

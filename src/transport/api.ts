@@ -1,3 +1,4 @@
+import type { FollowState } from './generated/FollowState';
 import type { ActiveSummary } from './generated/ActiveSummary';
 import type { AnalysisUpdate } from './generated/AnalysisUpdate';
 import type { AppInfo } from './generated/AppInfo';
@@ -343,8 +344,24 @@ export async function getLiveList(
   return { games, more };
 }
 
-export const openLiveGame = (transport: Transport, id: string, expectedRevision?: number) =>
-  gameReply(transport, { type: 'liveOpen', id, expectedRevision });
+/** Opens a live room; a live or upcoming one is then followed. `note` goes into the root comment. */
+export const openLiveGame = (
+  transport: Transport,
+  id: string,
+  expectedRevision?: number,
+  note?: string,
+) => gameReply(transport, { type: 'liveOpen', id, expectedRevision, note });
+
+/** Stops following the source, keeping the game; also closes the line of a follow that ended. */
+export const followStop = (transport: Transport) => expectOk(transport, { type: 'followStop' });
+
+/** Tells the backend whether the interface is visible, which sets how often it fetches. */
+export const followVisible = (transport: Transport, visible: boolean) =>
+  expectOk(transport, { type: 'followVisible', visible });
+
+export async function getFollowState(transport: Transport): Promise<FollowState | null> {
+  return (await expectType(transport, { type: 'followState' }, 'followState')).state;
+}
 
 /** The players whose name starts with `name` in Yike's public player database. */
 export async function searchLivePlayers(transport: Transport, name: string): Promise<LivePlayer[]> {

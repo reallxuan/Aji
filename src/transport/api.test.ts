@@ -25,6 +25,10 @@ import {
   startJob,
   stopEngine,
   stopJob,
+  followStop,
+  followVisible,
+  getFollowState,
+  openLiveGame,
 } from './api';
 import { createFakeTransport } from './fake';
 import type { Response } from './generated/Response';
@@ -297,4 +301,24 @@ it('api shapes match the protocol', async () => {
   const wrong = createFakeTransport(() => ({ type: 'ok' }));
   await expect(getCacheStats(wrong)).rejects.toMatchObject({ code: 'internal' });
   await expect(scoreGame(wrong, { kind: 'estimate' })).rejects.toMatchObject({ code: 'internal' });
+});
+
+it('sends the follow requests and reads the state', async () => {
+  const sent: unknown[] = [];
+  const t = createFakeTransport((request) => {
+    sent.push(request);
+    if (request.type === 'followState') return { type: 'followState', state: null };
+    if (request.type === 'liveOpen') return { type: 'ok' } as unknown as Response;
+    return { type: 'ok' };
+  });
+  await followStop(t);
+  await followVisible(t, false);
+  await expect(getFollowState(t)).resolves.toBeNull();
+  await openLiveGame(t, '1', 3, 'Yike live https://x').catch(() => undefined);
+  expect(sent).toEqual([
+    { type: 'followStop' },
+    { type: 'followVisible', visible: false },
+    { type: 'followState' },
+    { type: 'liveOpen', id: '1', expectedRevision: 3, note: 'Yike live https://x' },
+  ]);
 });

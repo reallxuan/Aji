@@ -11,6 +11,7 @@ import { useProfileSync } from './engine/profileStore';
 import { SwitchConfirm } from './engine/SwitchConfirm';
 import { AddEngineDialog } from './engine/AddEngineDialog';
 import { useGameSync } from './game/useGameSync';
+import { useFollowSync } from './live/useFollowSync';
 import { DropOverlay } from './board/DropOverlay';
 import { WIZARD_MIN_WIDTH } from './layout/constants';
 import { LayoutFrame } from './layout/LayoutFrame';
@@ -39,6 +40,7 @@ export default function App() {
   useProfileSync();
   useConsoleSync();
   useCacheSync();
+  useFollowSync();
   usePlatformSync();
   const engine = useEngineStore((s) => s.engine);
   const open = useWizardStore((s) => s.open);

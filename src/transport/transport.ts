@@ -49,6 +49,7 @@ const KNOWN_CODES: Record<ErrorCode, true> = {
   gameNoSuchNode: true,
   gameChanged: true,
   gameLaterMovesIllegal: true,
+  gameSourceMove: true,
   fileReadFailed: true,
   fileWriteFailed: true,
   fileNotSgf: true,

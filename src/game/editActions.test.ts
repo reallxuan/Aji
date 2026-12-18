@@ -21,6 +21,7 @@ it.each([
   ['gameIllegalMove', 'suicide', 'notice.illegalMove.suicide'],
   ['gameEndTryoutFirst', undefined, 'notice.endTryoutFirst'],
   ['gameNoSuchNode', undefined, 'notice.noSuchNode'],
+  ['gameSourceMove', undefined, 'notice.sourceMove'],
 ] as const)('shows the refusal notice for %s %s', async (code, reason, label) => {
   const transport = createFakeTransport(() => {
     throw new TransportError(code, 'diagnostic', reason);

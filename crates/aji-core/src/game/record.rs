@@ -292,12 +292,19 @@ impl Game {
                 parent,
                 ref children,
             } => {
-                let mut expected = self.children(parent).to_vec();
-                let mut actual = children.clone();
-                expected.sort_unstable();
-                actual.sort_unstable();
-                assert_eq!(expected, actual, "reorder must preserve the children");
-                let children = replace(&mut self.nodes[parent].children, children.clone());
+                // The list may predate children that joined since (a source's moves) or miss
+                // children that left. Listed children still there fill, in the listed order,
+                // the places they hold now; the others keep their places.
+                let current = self.children(parent).to_vec();
+                let mut listed = children.iter().copied().filter(|c| current.contains(c));
+                let next: Vec<NodeId> = current
+                    .iter()
+                    .map(|&c| match children.contains(&c) {
+                        true => listed.next().expect("as many listed as named"),
+                        false => c,
+                    })
+                    .collect();
+                let children = replace(&mut self.nodes[parent].children, next);
                 self.main_line = self.line_through(self.root);
                 Op::Reorder { parent, children }
             }
@@ -1130,6 +1137,48 @@ mod tests {
         assert!(path.iter().all(|&id| g.states[id].get().is_some()));
         assert_eq!(g.states.iter().filter(|s| s.get().is_some()).count(), 4098);
         assert_eq!(g.move_number(4100), 4100);
+    }
+
+    #[test]
+    fn reorder_with_a_child_it_does_not_name_keeps_that_child_in_place() {
+        // Children of the root: s = 1, a = 2, b = 3.
+        let mut g = game("(;(;B[aa])(;B[bb])(;B[cc]))");
+        assert_eq!(g.children(0), [1, 2, 3]);
+        let inverse = g.apply_op(&Op::Reorder {
+            parent: 0,
+            children: vec![3, 2],
+        });
+        assert_eq!(g.children(0), [1, 3, 2]);
+        assert_eq!(g.main_line(), [0, 1]);
+        g.apply_op(&inverse);
+        assert_eq!(g.children(0), [1, 2, 3]);
+    }
+
+    #[test]
+    fn reorder_naming_a_child_that_left_drops_it() {
+        let mut g = game("(;(;B[aa])(;B[bb]))");
+        g.apply_op(&Op::Detach { node: 2 });
+        g.apply_op(&Op::Reorder {
+            parent: 0,
+            children: vec![2, 1],
+        });
+        assert_eq!(g.children(0), [1]);
+    }
+
+    #[test]
+    fn alloc_move_records_an_illegal_move_as_given() {
+        let mut g = game("(;B[dd])");
+        let tip = last(&g);
+        let node = g.alloc_move(Color::White, Move::Play(pt("dd")));
+        assert!(!g.is_tryout(node));
+        g.apply_op(&Op::Attach {
+            node,
+            parent: tip,
+            index: 0,
+        });
+        assert_eq!(g.illegal_nodes(), [node]);
+        let pass = g.alloc_move(Color::Black, Move::Pass);
+        assert_eq!(g.sgf(pass).first("B"), Some(""));
     }
 
     #[test]

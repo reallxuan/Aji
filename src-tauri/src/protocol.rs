@@ -213,7 +213,21 @@ pub enum Request {
         #[ts(optional, type = "number")]
         expected_revision: Option<u64>,
         id: String,
+        /// The line the interface adds to the root comment: the source's name and the room's
+        /// link, in the interface's language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        note: Option<String>,
     },
+    /// Stops following the source and keeps the game. Also closes the line of a follow that
+    /// ended.
+    FollowStop,
+    /// Whether the interface is visible, which sets how often a followed source is fetched.
+    FollowVisible {
+        visible: bool,
+    },
+    /// The follow's state, for a client that reloads.
+    FollowState,
     /// Replaces the game with one archived game from a player's history.
     LiveHistoryOpen {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -384,6 +398,9 @@ pub enum Response {
         /// Whether the archive has more games after this page.
         more: bool,
     },
+    FollowState {
+        state: Option<FollowState>,
+    },
     Ok,
 }
 
@@ -551,6 +568,53 @@ pub enum AppEvent {
     EngineConsoleLines {
         lines: Vec<ConsoleLine>,
     },
+    /// The follow changed: started, fetched, failed, ended or stopped (`null`).
+    FollowState {
+        state: Option<FollowState>,
+    },
+}
+
+/// Where a followed game comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FollowSource {
+    Yike,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FollowStatus {
+    Upcoming,
+    Live,
+    /// The last fetch failed; `error` says why. Fetching goes on with a longer wait.
+    Failing,
+    /// The source ended the game. The follow stopped.
+    Finished,
+    /// The source now shows another game (another size or start). The follow stopped.
+    OtherGame,
+}
+
+/// What is followed and how it goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FollowState {
+    pub source: FollowSource,
+    pub room: String,
+    pub link: String,
+    pub status: FollowStatus,
+    /// Moves the source has given so far.
+    pub moves: u32,
+    pub result: Option<String>,
+    /// Unix milliseconds of the last good fetch.
+    #[ts(type = "number | null")]
+    pub last_fetch_ms: Option<u64>,
+    /// Unix milliseconds of the next fetch; `null` once the follow ended.
+    #[ts(type = "number | null")]
+    pub next_fetch_ms: Option<u64>,
+    pub error: Option<ErrorCode>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, TS)]
@@ -587,7 +651,8 @@ pub struct TreeNode {
     pub parent: Option<u32>,
     pub color: Option<Color>,
     pub mv: Option<Move>,
-    /// Comment (1), try-out (2), no move (4), illegal (8).
+    /// Comment (1), try-out (2), no move (4), illegal (8), a move from the followed source
+    /// (16), the first move of a branch the source corrected or took back (32).
     pub flags: u8,
 }
 
@@ -596,6 +661,8 @@ impl TreeNode {
     pub const TRYOUT: u8 = 2;
     pub const NO_MOVE: u8 = 4;
     pub const ILLEGAL: u8 = 8;
+    pub const SOURCE: u8 = 16;
+    pub const CORRECTED: u8 = 32;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -672,6 +739,11 @@ pub struct GameSnapshot {
     pub position_key: Option<PositionKey>,
     /// The game holds a move or a setup stone, so it can be saved.
     pub has_moves: bool,
+    /// The last move from the followed source (the root while it has none); `null` when the
+    /// game is not followed.
+    pub source_tip: Option<u32>,
+    /// Source moves that arrived while the owner was away from the source tip.
+    pub unseen: u32,
     // Revision at which this game replaced the previous one (node IDs are local to a game).
     #[ts(type = "number")]
     pub game_revision: u64,
@@ -732,6 +804,8 @@ pub enum ErrorCode {
     GameChanged,
     /// Moving the last move would make later moves illegal; `detail` is how many.
     GameLaterMovesIllegal,
+    /// The edit would change a move from the followed source.
+    GameSourceMove,
     FileReadFailed,
     FileWriteFailed,
     /// The file's name does not end in `.sgf`.

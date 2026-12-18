@@ -234,6 +234,7 @@ pub struct LiveSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveRecord {
     pub room: RoomId,
+    /// The record; empty for an upcoming room that has none yet.
     pub sgf: String,
     pub moves: u32,
     pub status: LiveStatus,
@@ -241,6 +242,8 @@ pub struct LiveRecord {
     pub event: String,
     pub black: String,
     pub white: String,
+    /// The day the game is played, as the source writes it.
+    pub date: String,
 }
 
 /// Why a source did not answer. The interface shows text looked up from the protocol's

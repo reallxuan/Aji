@@ -160,11 +160,17 @@ export async function openLiveHistory(ctx: ActionContext, gid: string): Promise<
  * Opens a live room's record, with the same unsaved-changes guard as a file. Resolves like
  * `openLiveHistory`.
  */
-export async function openLive(ctx: ActionContext, id: string): Promise<number | null> {
+export async function openLive(
+  ctx: ActionContext,
+  id: string,
+  link?: string,
+): Promise<number | null> {
   let opened: number | null = null;
+  // The root comment names the source and the room, in the interface's language.
+  const note = link ? ctx.t('live.sourceNote', { link }) : undefined;
   try {
     await beforeLeaving(ctx, 'open', async () => async (revision) => {
-      const reply = await openLiveGame(ctx.transport, id, revision);
+      const reply = await openLiveGame(ctx.transport, id, revision, note);
       const snapshot = apply(reply);
       if (currentGame() !== snapshot.gameRevision) return;
       opened = snapshot.gameRevision;

@@ -4,6 +4,7 @@ import type { Move } from "./Move";
 
 export type TreeNode = { id: number, parent: number | null, color: Color | null, mv: Move | null, 
 /**
- * Comment (1), try-out (2), no move (4), illegal (8).
+ * Comment (1), try-out (2), no move (4), illegal (8), a move from the followed source
+ * (16), the first move of a branch the source corrected or took back (32).
  */
 flags: number, };

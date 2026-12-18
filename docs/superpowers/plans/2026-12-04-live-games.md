@@ -124,6 +124,8 @@ M1 ──► (L1 settled) ──► S1 ──► M2 ──► M3
 
 ### M1. Follow a game from a link
 
+**Built so far (2026-12-17, live-follow design):** the follow task with L7's schedule and backoff, merging the source's record (new moves, corrections and take-backs kept as a marked branch, the end with its result), undo next to source moves, L8's edit rules, the follow line in the header, the "new moves" count, the corrected-branch label, and following a live or upcoming room clicked in the live panel. A real broadcast followed move by move on 2026-12-17. **Still to build:** the link field and link paste, the touch check at phone width, and the setting that turns live games off.
+
 **Before building, to the owner:** the design and mockup of the link field, the live line in the header, the new-move marker and the corrected branch.
 
 **Build:**

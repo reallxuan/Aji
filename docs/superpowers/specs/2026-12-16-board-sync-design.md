@@ -361,7 +361,7 @@ the whole workspace as Windows code.
 |---|---|---|---|
 | S0 | Windows CI works again, on its own branch from local `main` | All CI jobs pass, and a manual run builds the Windows installer | The owner's OK to push |
 | S1 | The probe, then the reader tested on its recordings | The table in section 8 has an answer | About 30 minutes of the owner's time on the PC |
-| S2 | Following, with Yike as the source | M1's exit checks in the live games plan pass on the Mac | The live panel branches merged |
+| S2 | Following, with Yike as the source | M1's exit checks in the live games plan pass on the Mac | The live panel branches merged. **Built 2026-12-17** on `feat/live-follow`; checked against a real broadcast, the owner's checks of the live-follow design section 8 still to run |
 | S3 | Sync in Aji, run on the Mac from recordings | A recorded game plays through with every move right | S1's answer and S2 |
 | S4 | Acceptance on the PC | The list below | S0 and S3 |
 

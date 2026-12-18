@@ -98,6 +98,24 @@ fn a_room_without_a_record_is_an_error() {
 }
 
 #[test]
+fn an_upcoming_room_without_a_record_reads_with_no_moves() {
+    let body = br#"{"Status":1200,"Result":{"live":{"Content":"","HandsCount":"0","Status":"1","GameDate":"2026-12-18"}}}"#;
+    let record = parse_detail(&room("1"), body).expect("an upcoming room reads");
+    assert_eq!(record.status, LiveStatus::Upcoming);
+    assert_eq!(record.sgf, "");
+    assert_eq!(record.moves, 0);
+    assert_eq!(record.date, "2026-12-18");
+    let live = br#"{"Status":1200,"Result":{"live":{"Content":"","HandsCount":"0","Status":"2"}}}"#;
+    assert_eq!(parse_detail(&room("1"), live), Err(LiveError::Empty));
+}
+
+#[test]
+fn a_live_record_carries_its_date() {
+    let record = parse_detail(&room("199703"), &fixture("detail-live.json")).unwrap();
+    assert_eq!(record.date, "2026-12-04");
+}
+
+#[test]
 fn a_rejected_key_is_reported_as_such() {
     let body = br#"{"Status":1403,"Result":[],"Message":"invalid access token"}"#;
     assert_eq!(parse_list(body), Err(LiveError::KeyRejected));

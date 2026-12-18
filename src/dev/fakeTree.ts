@@ -370,6 +370,8 @@ export function createFakeTree(size: number, moves: Move[], source: Source = {})
       hasMoves: Object.values(state.nodes).some(
         (n) => !n.tryout && (n.mv || Object.keys(n.setup).length),
       ),
+      sourceTip: null,
+      unseen: 0,
     };
   }
   function navigate(to: NavTarget) {

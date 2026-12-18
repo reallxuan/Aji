@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Following a live game: the follow line</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --panel:#1e1e21; --hairline:#303035; --soft:#28282c; --text:#eceae4; --muted:#a3a19a; --line:#5a5a61; --live:#d0564c; --ok:#1e8e5a; --warn:#E2A33B; --btn:#2c2c31; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0e0e10; color:var(--text); font-family:Inter,'PingFang SC','Noto Sans SC',sans-serif; font-feature-settings:'tnum'; padding:28px; }
+  .intro { max-width:1180px; margin:0 auto 26px; color:#c9c7c0; font-size:14px; line-height:1.65; }
+  .intro h1 { font-size:20px; margin:0 0 8px; color:var(--text); font-weight:600; }
+  .section { max-width:1180px; margin:0 auto 44px; }
+  .section h2 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .cap { font-size:13px; color:#c9c7c0; margin:0 0 12px; line-height:1.6; max-width:1060px; }
+  .row { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .label { font-size:12px; color:#9a988f; margin:0 0 6px; letter-spacing:.5px; }
+
+  .panel { background:var(--panel); width:420px; font-size:13px; border-radius:8px; outline:1px solid #2a2a2e; overflow:hidden; }
+  .panel.narrow { width:375px; }
+  .hdr { display:flex; align-items:center; gap:9px; padding:12px 14px 12px 18px; border-bottom:1px solid var(--hairline); height:50px; }
+  .hdr .t { flex:1; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hdr .nav { color:var(--muted); white-space:nowrap; }
+  .follow { display:flex; align-items:center; gap:8px; padding:7px 14px 7px 18px; border-bottom:1px solid var(--hairline); font-size:12.5px; min-height:38px; }
+  .follow .st { display:flex; align-items:center; gap:6px; white-space:nowrap; font-weight:500; }
+  .follow .m { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; min-width:0; }
+  .follow .new { color:var(--text); background:#3a3a40; border-radius:9px; padding:1px 7px; font-size:11.5px; white-space:nowrap; }
+  .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .dot.live { background:var(--live); box-shadow:0 0 0 3px rgba(208,86,76,.22); }
+  .dot.wait { background:var(--muted); }
+  .dot.fail { background:var(--warn); }
+  .dot.done { background:var(--ok); }
+  .btn { font-size:12px; padding:3px 9px; border-radius:6px; border:1px solid #3a3a40; background:var(--btn); color:var(--text); white-space:nowrap; }
+  .btn.q { background:transparent; border-color:transparent; color:var(--muted); }
+  .notice { padding:8px 18px; color:var(--muted); font-size:12.5px; }
+
+  .rooms { width:420px; background:var(--panel); border-radius:8px; outline:1px solid #2a2a2e; font-size:13px; padding:8px 0; }
+  .rooms .grp { font-size:11.5px; color:#8a887f; padding:4px 14px; }
+  .rooms .r { padding:7px 14px; border-left:2px solid transparent; }
+  .rooms .r.cur { background:#28282c; border-left-color:var(--live); }
+  .rooms .r .top { display:flex; gap:6px; align-items:center; color:var(--muted); font-size:12px; }
+  .rooms .r .tag { color:var(--live); font-size:11.5px; display:flex; gap:4px; align-items:center; }
+  .rooms .r .pl { margin-top:2px; }
+
+  .tree { width:420px; background:var(--panel); border-radius:8px; outline:1px solid #2a2a2e; padding:16px 18px; }
+  .tree svg text { font-family:Inter,'PingFang SC',sans-serif; }
+  .note { font-size:12.5px; color:#c9c7c0; line-height:1.6; max-width:420px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Following a live game: the follow line, the unseen count and the corrected branch</h1>
+  Live-follow design, section 6. One line under the panel header while a game is followed, in the wide and the narrow layouts. Left: zh-CN. Right: en. The line goes away after Stop; after the game ends, or when the source moves to another game, it stays until closed.
+</div>
+
+<div class="section">
+  <h2>1. The line in each state (wide)</h2>
+  <p class="cap">"到最新一手 / Go to last move" goes to the source's last move. The count appears only while moves arrived that the owner has not seen; it replaces the time.</p>
+  <div class="row">
+    <div>
+      <div class="label">zh-CN</div>
+      <div class="panel">
+        <div class="hdr"><span class="t">柯洁 对 申真谞</span><span class="nav">第 <b>87</b> 手</span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>直播中</span><span class="m">第 87 手，2 秒前更新</span><span class="btn">到最新一手</span><span class="btn q">停止跟随</span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>直播中</span><span class="m">第 90 手</span><span class="new">3 手新棋</span><span class="btn">到最新一手</span><span class="btn q">停止跟随</span></div>
+        <div class="follow"><span class="st"><span class="dot wait"></span>未开始</span><span class="m">等待第一手，30 秒后刷新</span><span class="btn q">停止跟随</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>连接失败</span><span class="m">最后更新 12:03，30 秒后重试</span><span class="btn q">停止跟随</span></div>
+        <div class="follow"><span class="st"><span class="dot done"></span>已结束</span><span class="m">白中盘胜，共 211 手</span><span class="btn q">关闭</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>已停止跟随</span><span class="m">来源换了一盘棋</span><span class="btn q">关闭</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label">en</div>
+      <div class="panel">
+        <div class="hdr"><span class="t">Ke Jie vs Shin Jinseo</span><span class="nav">Move <b>87</b></span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>Live</span><span class="m">Move 87, updated 2 s ago</span><span class="btn">Go to last move</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>Live</span><span class="m">Move 90</span><span class="new">3 new moves</span><span class="btn">Go to last move</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot wait"></span>Upcoming</span><span class="m">Waiting for the first move, next check in 30 s</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>Connection failed</span><span class="m">Last update 12:03, retrying in 30 s</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot done"></span>Finished</span><span class="m">W+R, 211 moves</span><span class="btn q">Close</span></div>
+        <div class="follow"><span class="st"><span class="dot fail"></span>Following stopped</span><span class="m">The source moved to another game</span><span class="btn q">Close</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>2. Narrow layout (phone width, 375 px)</h2>
+  <p class="cap">The same line with shorter button labels; the time drops first when space runs out.</p>
+  <div class="row">
+    <div>
+      <div class="label">zh-CN</div>
+      <div class="panel narrow">
+        <div class="follow"><span class="st"><span class="dot live"></span>直播中</span><span class="m">第 87 手</span><span class="btn">最新</span><span class="btn q">停止</span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>直播中</span><span class="new">3 手新棋</span><span class="m"></span><span class="btn">最新</span><span class="btn q">停止</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label">en</div>
+      <div class="panel narrow">
+        <div class="follow"><span class="st"><span class="dot live"></span>Live</span><span class="m">Move 87</span><span class="btn">Latest</span><span class="btn q">Stop</span></div>
+        <div class="follow"><span class="st"><span class="dot live"></span>Live</span><span class="new">3 new moves</span><span class="m"></span><span class="btn">Latest</span><span class="btn q">Stop</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>3. The followed room in the live panel</h2>
+  <p class="cap">The row of the room being followed carries a red edge and "跟随中 / Following" in place of the live tag.</p>
+  <div class="row">
+    <div class="rooms">
+      <div class="grp">直播中 (2)</div>
+      <div class="r cur"><div class="top"><span class="tag"><span class="dot live"></span>跟随中</span><span>第 87 手</span></div><div class="pl">柯洁 对 申真谞</div></div>
+      <div class="r"><div class="top"><span class="tag"><span class="dot live"></span>直播</span><span>第 42 手</span></div><div class="pl">一力辽 对 卞相壹</div></div>
+    </div>
+    <div class="rooms">
+      <div class="grp">Live (2)</div>
+      <div class="r cur"><div class="top"><span class="tag"><span class="dot live"></span>Following</span><span>87 moves</span></div><div class="pl">Ke Jie vs Shin Jinseo</div></div>
+      <div class="r"><div class="top"><span class="tag"><span class="dot live"></span>Live</span><span>42 moves</span></div><div class="pl">Ichiriki Ryo vs Byun Sangil</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>4. Source moves and a corrected branch in the tree</h2>
+  <p class="cap">Source moves look as any move. The first node of a branch the source corrected or took back carries a short label; the owner's variation below it is kept.</p>
+  <div class="row">
+    <div class="tree">
+      <svg width="384" height="130" viewBox="0 0 384 130">
+        <g stroke="#5a5a61" stroke-width="1.5" fill="none">
+          <path d="M20 30 H300"/><path d="M180 30 V80 H260"/><path d="M220 80 V112 H260"/>
+        </g>
+        <g font-size="10" text-anchor="middle">
+          <circle cx="20" cy="30" r="9" fill="#111"/><circle cx="60" cy="30" r="9" fill="#eee"/><circle cx="100" cy="30" r="9" fill="#111"/><circle cx="140" cy="30" r="9" fill="#eee"/><circle cx="180" cy="30" r="9" fill="#111"/>
+          <circle cx="220" cy="30" r="9" fill="#eee"/><circle cx="260" cy="30" r="9" fill="#111"/><circle cx="300" cy="30" r="9" fill="#eee" stroke="#d0564c" stroke-width="2"/>
+          <circle cx="220" cy="80" r="9" fill="#eee" opacity=".7"/><circle cx="260" cy="80" r="9" fill="#111" opacity=".7"/>
+          <circle cx="260" cy="112" r="9" fill="#111" opacity=".7"/>
+        </g>
+        <text x="236" y="66" font-size="11" fill="#E2A33B">被来源更正</text>
+        <text x="278" y="116" font-size="11" fill="#a3a19a">你的变化</text>
+      </svg>
+      <div class="note">en: the label reads "Corrected by the source". The red ring marks the source's last move.</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

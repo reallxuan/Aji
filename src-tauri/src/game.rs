@@ -16,6 +16,10 @@ use aji_core::{BoardSize, Color, Move, Point, Position, PositionKey};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+mod source;
+
+pub use source::Merged;
+
 use crate::history::{EntryKind, History, Spot};
 use crate::job::JobScope;
 use crate::protocol::{
@@ -122,6 +126,8 @@ pub enum Refusal {
     InvalidRules,
     /// How many later moves, legal now, the edit would make illegal.
     LaterMovesIllegal(u32),
+    /// The edit would change a move from the followed source (live-follow design, L8).
+    SourceMove,
 }
 
 impl From<EditError> for Refusal {
@@ -218,6 +224,12 @@ fn declare_utf8(tree: &mut SgfTree) {
 }
 
 /// The open game and where the user is in it.
+/// One undo or redo step, taken out of the history so the session can apply it.
+enum Step {
+    Record(Change, Vec<Op>),
+    Rules(AnalysisRules),
+}
+
 pub struct GameSession {
     game: Game,
     history: History,
@@ -245,6 +257,8 @@ pub struct GameSession {
     revision: u64,
     /// What opening the file reported; empty for a new game.
     warnings: Vec<GameWarning>,
+    /// Moves from a followed source; empty for an ordinary game.
+    source_moves: source::SourceMoves,
 }
 
 fn trimmed(root: &SgfNode, id: &str) -> Option<String> {
@@ -385,6 +399,7 @@ impl GameSession {
             source: Source::utf8(),
             source_lz: HashMap::new(),
             warnings: Vec::new(),
+            source_moves: Default::default(),
         })
     }
 
@@ -472,6 +487,7 @@ impl GameSession {
                     .any(|w| matches!(w, GameWarning::Truncated | GameWarning::Repaired)),
             },
             warnings,
+            source_moves: Default::default(),
         };
         let size = session.size();
         let points = usize::from(size.get()).pow(2);
@@ -672,6 +688,7 @@ impl GameSession {
         }
         let moved = self.current != target || self.line_revision != old_revision;
         self.current = target;
+        self.note_seen();
         if moved {
             self.revision += 1;
         }
@@ -691,6 +708,8 @@ impl GameSession {
         self.current = spot.current;
         self.tip = spot.tip;
         self.tryout = spot.tryout;
+        self.keep_cursor_on_line();
+        self.note_seen();
         self.refresh_line(positions_changed);
         self.trim();
         self.revision += 1;
@@ -843,6 +862,7 @@ impl GameSession {
     }
 
     fn edit_record(&mut self, record: Edit, before: Spot) -> Result<bool, Refusal> {
+        self.check_source(&record)?;
         let old_illegal = self.game.illegal_nodes().to_vec();
         let change = self.game.edit(&record)?;
         let kept = before.tryout.is_none() || matches!(record, Edit::KeepTryout { .. });
@@ -874,6 +894,7 @@ impl GameSession {
             }
             _ => {}
         }
+        self.note_seen();
         let has_entry = !change.forward.is_empty() || before.tryout != self.tryout;
         self.tree_revision += u64::from(edited_tree(&change, &old_illegal, &self.game));
         let kind = EntryKind::Record(change);
@@ -902,15 +923,12 @@ impl GameSession {
             return false;
         };
         let positions_changed = edited_trend_nodes(&entry.kind, &self.selected_line);
-        match &entry.kind {
-            EntryKind::Record(change) => {
-                let old_illegal = self.game.illegal_nodes().to_vec();
-                self.game.undo(change);
-                self.tree_revision += u64::from(edited_tree(change, &old_illegal, &self.game));
-            }
-            EntryKind::Rules { before, .. } => self.rules = *before,
-        }
-        let spot = entry.before;
+        let step = match &entry.kind {
+            EntryKind::Record(change) => Step::Record(change.clone(), change.inverse.clone()),
+            EntryKind::Rules { before, .. } => Step::Rules(*before),
+        };
+        let (id, spot) = (entry.id, entry.before);
+        self.step(step, id);
         self.restore(spot, positions_changed);
         true
     }
@@ -920,17 +938,28 @@ impl GameSession {
             return false;
         };
         let positions_changed = edited_trend_nodes(&entry.kind, &self.selected_line);
-        match &entry.kind {
-            EntryKind::Record(change) => {
-                let old_illegal = self.game.illegal_nodes().to_vec();
-                self.game.redo(change);
-                self.tree_revision += u64::from(edited_tree(change, &old_illegal, &self.game));
-            }
-            EntryKind::Rules { after, .. } => self.rules = *after,
-        }
-        let spot = entry.after;
+        let step = match &entry.kind {
+            EntryKind::Record(change) => Step::Record(change.clone(), change.forward.clone()),
+            EntryKind::Rules { after, .. } => Step::Rules(*after),
+        };
+        let (id, spot) = (entry.id, entry.after);
+        self.step(step, id);
         self.restore(spot, positions_changed);
         true
+    }
+
+    /// Applies one undo or redo step: a record change's operations, around the source's
+    /// moves, or the rules it set.
+    fn step(&mut self, step: Step, id: u64) {
+        match step {
+            Step::Record(change, ops) => {
+                let old_illegal = self.game.illegal_nodes().to_vec();
+                let adapted = self.replay(&ops, id);
+                self.tree_revision +=
+                    u64::from(adapted || edited_tree(&change, &old_illegal, &self.game));
+            }
+            Step::Rules(rules) => self.rules = rules,
+        }
     }
 
     pub fn changed(&self) -> bool {
@@ -1125,6 +1154,7 @@ impl GameSession {
     }
 
     pub fn tree(&self) -> GameTree {
+        let sourced: HashSet<NodeId> = self.source_moves.nodes.iter().copied().collect();
         let mut nodes = Vec::new();
         let mut stack = vec![self.game.root()];
         while let Some(id) = stack.pop() {
@@ -1141,6 +1171,12 @@ impl GameSession {
             }
             if self.game.illegal_nodes().binary_search(&id).is_ok() {
                 flags |= TreeNode::ILLEGAL;
+            }
+            if sourced.contains(&id) {
+                flags |= TreeNode::SOURCE;
+            }
+            if self.is_corrected(id) {
+                flags |= TreeNode::CORRECTED;
             }
             nodes.push(TreeNode {
                 id: id as u32,
@@ -1228,6 +1264,8 @@ impl GameSession {
             captures: [black, white],
             position_key: self.position().map(|p| p.key()),
             has_moves: !self.game.is_empty(),
+            source_tip: self.source_tip().map(|id| id as u32),
+            unseen: self.unseen(),
         }
     }
 

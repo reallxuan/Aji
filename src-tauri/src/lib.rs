@@ -8,6 +8,7 @@ pub mod platform;
 pub mod protocol;
 pub mod service;
 pub mod settings;
+pub mod source_follow;
 #[cfg(test)]
 mod test_support;
 pub mod window;
@@ -406,6 +407,7 @@ pub fn run() {
                 game: Arc::new(tokio::sync::Mutex::new(game)),
                 follow: Arc::default(),
                 live,
+                source_follow: Arc::default(),
             };
             tauri::async_runtime::spawn(follow::follow_engine(ctx.clone(), followed));
             let console_sink = Arc::clone(&ctx.events);
@@ -434,6 +436,7 @@ pub fn run() {
             }
             RunEvent::Exit => {
                 if let Some(ctx) = app.try_state::<AppContext>() {
+                    source_follow::stop(&ctx, source_follow::StopReason::Quit);
                     shut_down(Arc::clone(&ctx.installer), ctx.engine.clone());
                 }
             }

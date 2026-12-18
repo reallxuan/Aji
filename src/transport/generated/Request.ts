@@ -24,4 +24,9 @@ benchmark: boolean, } | { "type": "setupCancel" } | { "type": "setupStatus" } | 
 /**
  * 1-based; a higher page is older. Missing means the newest page.
  */
-page?: number, } | { "type": "liveSearchPlayers", name: string, } | { "type": "livePlayerGames", pid: string, start: number, } | { "type": "liveOpen", expectedRevision?: number, id: string, } | { "type": "liveHistoryOpen", expectedRevision?: number, gid: string, };
+page?: number, } | { "type": "liveSearchPlayers", name: string, } | { "type": "livePlayerGames", pid: string, start: number, } | { "type": "liveOpen", expectedRevision?: number, id: string, 
+/**
+ * The line the interface adds to the root comment: the source's name and the room's
+ * link, in the interface's language.
+ */
+note?: string, } | { "type": "followStop" } | { "type": "followVisible", visible: boolean, } | { "type": "followState" } | { "type": "liveHistoryOpen", expectedRevision?: number, gid: string, };

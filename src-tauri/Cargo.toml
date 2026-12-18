@@ -34,5 +34,5 @@ tauri-plugin-clipboard-manager = "2"
 # The installer's test seams, for the service tests.
 aji-manager = { path = "../crates/aji-manager", features = ["test-seams"] }
 tauri = { version = "2", features = ["test"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "test-util"] }
 tempfile = "3.27.0"

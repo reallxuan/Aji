@@ -39,6 +39,9 @@ async function applyChange(
       case 'gameNoSuchNode':
         label = ctx.t('notice.noSuchNode');
         break;
+      case 'gameSourceMove':
+        label = ctx.t('notice.sourceMove');
+        break;
     }
     useNoticeStore
       .getState()
