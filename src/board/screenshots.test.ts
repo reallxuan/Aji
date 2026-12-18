@@ -420,6 +420,60 @@ describe('board screenshots', () => {
     );
   });
 
+  // The last move flag (last move flag design): a numbered last stone, rimmed in paper on honey
+  // and in black on graphite.
+  it('last-move flag on honey, on a white stone', () => {
+    const view: BoardView = { cssSize: CSS_SIZE, dpr: 2, boardSize: 19 };
+    const stones = parse(SAMSUNG_58);
+    const numbers = [
+      { point: { x: 3, y: 15 }, n: 57 },
+      { point: { x: 7, y: 1 }, n: 58 },
+    ];
+    compare(
+      'last-move-flag-honey@2x',
+      render(view, stones, null, null, (ctx) =>
+        drawEditOverlay(ctx, view, stones, [], [], numbers, undefined, { x: 7, y: 1 }),
+      ),
+    );
+  });
+
+  it('last-move flag on graphite, on a black stone', () => {
+    const view: BoardView = { cssSize: CSS_SIZE, dpr: 2, boardSize: 19, style: 'graphite' };
+    const stones = parse(SAMSUNG_58);
+    const numbers = [
+      { point: { x: 7, y: 1 }, n: 58 },
+      { point: { x: 3, y: 15 }, n: 59 },
+    ];
+    compare(
+      'last-move-flag-graphite@2x',
+      render(
+        view,
+        stones,
+        null,
+        null,
+        (ctx) => drawEditOverlay(ctx, view, stones, [], [], numbers, undefined, { x: 3, y: 15 }),
+        'flat',
+      ),
+    );
+  });
+
+  it('last-move flag beside a variation badge, at the upper right', () => {
+    const view: BoardView = { cssSize: CSS_SIZE, dpr: 2, boardSize: 19 };
+    const stones = parse(SAMSUNG_58);
+    // H18 is the last stone; a continuation on G18, the point to its left, takes the upper left.
+    const badges = [
+      { point: { x: 6, y: 1 }, letter: 'A', outlined: true, tryout: false },
+      { point: { x: 10, y: 3 }, letter: 'B', outlined: true, tryout: false },
+    ];
+    const numbers = [{ point: { x: 7, y: 1 }, n: 58 }];
+    compare(
+      'last-move-flag-beside-badge@2x',
+      render(view, stones, null, null, (ctx) =>
+        drawEditOverlay(ctx, view, stones, badges, [], numbers, undefined, { x: 7, y: 1 }),
+      ),
+    );
+  });
+
   const SMALL: Record<number, Array<[number, number]>> = {
     9: [
       [2, 2],
