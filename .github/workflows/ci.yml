@@ -10,6 +10,10 @@ on:
         description: Tag to rehearse a release for at this commit (for example v0.1.0-rc.1); publishes nothing
         type: string
         default: ''
+      windows-only:
+        description: Run the Rust tests and build the installer on Windows only (the frontend and licence checks still run)
+        type: boolean
+        default: false
 
 # Only the release job writes; it raises this for itself.
 permissions:
@@ -42,11 +46,15 @@ jobs:
 
   # Clippy and the tests run on every OS: aji-engine has Windows and Linux process code
   # (job object, CREATE_NO_WINDOW, parent-death signal) that compiles only on its own OS.
+  # A manual run with windows-only set keeps only Windows, which also skips the Linux-only
+  # formatting and generated-bindings gates.
   rust:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-latest]
+        os: >-
+          ${{ fromJSON(inputs.windows-only && '["windows-latest"]'
+          || '["ubuntu-24.04", "macos-15", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -94,22 +102,18 @@ jobs:
       github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') ||
       github.event_name == 'workflow_dispatch'
     needs: [frontend, rust, licenses]
+    # macos-15 is arm64; the macos-14 label is now an x64 image and deprecated. ubuntu-22.04 has
+    # the oldest supported glibc: when that label is retired, build in an ubuntu:22.04 container
+    # on ubuntu-24.04 instead. A manual run with windows-only set builds the Windows installer only.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            bundle: nsis
-            artifact: aji-windows-x64
-          # macos-15 is arm64; the macos-14 label is now an x64 image and deprecated.
-          - os: macos-15
-            bundle: dmg
-            artifact: aji-macos-arm64
-          # The oldest supported glibc. When this label is retired, build in an ubuntu:22.04
-          # container on ubuntu-24.04 instead.
-          - os: ubuntu-22.04
-            bundle: appimage
-            artifact: aji-linux-x64
+        include: >-
+          ${{ fromJSON(inputs.windows-only
+          && '[{"os": "windows-latest", "bundle": "nsis", "artifact": "aji-windows-x64"}]'
+          || '[{"os": "windows-latest", "bundle": "nsis", "artifact": "aji-windows-x64"},
+          {"os": "macos-15", "bundle": "dmg", "artifact": "aji-macos-arm64"},
+          {"os": "ubuntu-22.04", "bundle": "appimage", "artifact": "aji-linux-x64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
