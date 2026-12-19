@@ -11,7 +11,7 @@ on:
         type: string
         default: ''
       windows-only:
-        description: Run the Rust tests and build the installer on Windows only (the frontend and licence checks still run)
+        description: Build only the Windows installer, skipping the checks and tests (a quick build to try on a PC)
         type: boolean
         default: false
 
@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   frontend:
+    if: ${{ !inputs.windows-only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -46,15 +47,12 @@ jobs:
 
   # Clippy and the tests run on every OS: aji-engine has Windows and Linux process code
   # (job object, CREATE_NO_WINDOW, parent-death signal) that compiles only on its own OS.
-  # A manual run with windows-only set keeps only Windows, which also skips the Linux-only
-  # formatting and generated-bindings gates.
   rust:
+    if: ${{ !inputs.windows-only }}
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON(inputs.windows-only && '["windows-latest"]'
-          || '["ubuntu-24.04", "macos-15", "windows-latest"]') }}
+        os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +87,7 @@ jobs:
           test -z "$(git status --porcelain -- src/transport/generated)"
 
   licenses:
+    if: ${{ !inputs.windows-only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -98,13 +97,15 @@ jobs:
 
   bundle:
     # Installers are slow to build, so only for pushes to main, version tags or a manual run.
+    # A manual run with windows-only set skips the checks, so this job runs past skipped ones.
     if: >-
-      github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') ||
-      github.event_name == 'workflow_dispatch'
+      ${{ !cancelled() && !failure() &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') ||
+      github.event_name == 'workflow_dispatch') }}
     needs: [frontend, rust, licenses]
     # macos-15 is arm64; the macos-14 label is now an x64 image and deprecated. ubuntu-22.04 has
     # the oldest supported glibc: when that label is retired, build in an ubuntu:22.04 container
-    # on ubuntu-24.04 instead. A manual run with windows-only set builds the Windows installer only.
+    # on ubuntu-24.04 instead. A manual run with windows-only set builds the Windows installer alone.
     strategy:
       fail-fast: false
       matrix:
