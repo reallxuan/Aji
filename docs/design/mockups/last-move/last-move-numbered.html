@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The last move when move numbers are shown</title>
+<style>
+  :root { --ground:#161618; --panel:#1e1e21; --hairline:#303035; --text:#eceae4; --muted:#a3a19a; --accent:#7fb2ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ground); color:var(--text); font:14px/1.55 Inter, -apple-system, "PingFang SC", sans-serif; padding:28px 24px 60px; }
+  .wrap { max-width:1320px; margin:0 auto; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:16px; font-weight:600; margin:32px 0 6px; }
+  p { margin:0 0 10px; color:var(--muted); max-width:960px; }
+  p b { color:var(--text); font-weight:600; }
+  .row { display:grid; grid-template-columns:170px repeat(5, minmax(0,1fr)); gap:12px; align-items:start; margin-top:12px; }
+  .row.boards { grid-template-columns:170px minmax(0,2fr) minmax(0,1fr); }
+  .head { color:var(--text); font-weight:600; font-size:13px; }
+  .head span { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  .label b { display:block; font-size:14px; }
+  .label span { color:var(--muted); font-size:12px; }
+  .cell { border:2px solid transparent; border-radius:6px; cursor:pointer; padding:2px; }
+  .row:not(.top) .cell:hover { border-color:var(--hairline); }
+  .selected .cell { border-color:var(--accent); }
+  img { width:100%; height:auto; display:block; border-radius:3px; }
+  ul { color:var(--muted); margin:0; padding-left:20px; max-width:960px; }
+  li { margin:3px 0; }
+  li b { color:var(--text); font-weight:600; }
+</style>
+</head>
+<body>
+<script>window.toggleSelect = window.toggleSelect || ((el) => el.classList.toggle("selected"));</script>
+<div class="wrap">
+  <h1>The last move when move numbers are shown</h1>
+  <p>Drawn by Aji's own board code: the same wood, stones and Inter numbers as the app. The game is the 2025 Samsung Cup final, game 2, with the last 10 moves numbered. Without numbers the last move keeps today's dot; only the numbered case changes. Both new marks take an idea the owner liked elsewhere and draw it in Aji's existing inks: <b>a mark on a stone uses the stone's opposite ink</b>, as the numbers and the dot do; <b>a mark on the board uses the board's mark ink</b>, as triangles and letters on empty points do. Neither adds a colour. <b>Click a row to choose it.</b></p>
+
+  <div class="row top">
+    <div></div>
+    <div class="head">Black stone<span>Honey, move 151</span></div>
+    <div class="head">White stone<span>Honey, move 150</span></div>
+    <div class="head">Two digits<span>Honey, move 87</span></div>
+    <div class="head">Black stone<span>Graphite, move 151</span></div>
+    <div class="head">White stone<span>Graphite, move 150</span></div>
+  </div>
+
+  <div class="row" data-choice="today">
+    <div class="label"><b>Today (今天)</b><span>The number covers the dot, so the last stone looks like the others.</span></div>
+    <div class="cell"><img src="today-honey-black.jpg" alt=""></div>
+    <div class="cell"><img src="today-honey-white.jpg" alt=""></div>
+    <div class="cell"><img src="today-honey-two-digits.jpg" alt=""></div>
+    <div class="cell"><img src="today-graphite-black.jpg" alt=""></div>
+    <div class="cell"><img src="today-graphite-white.jpg" alt=""></div>
+  </div>
+
+  <div class="row" data-choice="wedge" onclick="toggleSelect(this)">
+    <div class="label"><b>A Corner wedge (角楔)</b><span>A small right triangle in the stone's lower right, below the number, in the number's ink. Fox's mark, moved out of the centre so the number stays whole.</span></div>
+    <div class="cell"><img src="wedge-honey-black.jpg" alt=""></div>
+    <div class="cell"><img src="wedge-honey-white.jpg" alt=""></div>
+    <div class="cell"><img src="wedge-honey-two-digits.jpg" alt=""></div>
+    <div class="cell"><img src="wedge-graphite-black.jpg" alt=""></div>
+    <div class="cell"><img src="wedge-graphite-white.jpg" alt=""></div>
+  </div>
+
+  <div class="row" data-choice="flag" onclick="toggleSelect(this)">
+    <div class="label"><b>B Corner flag (角旗)</b><span>A small triangle on the board at the stone's upper left, in the gap between stones, in the board's mark ink. The stone itself is untouched.</span></div>
+    <div class="cell"><img src="flag-honey-black.jpg" alt=""></div>
+    <div class="cell"><img src="flag-honey-white.jpg" alt=""></div>
+    <div class="cell"><img src="flag-honey-two-digits.jpg" alt=""></div>
+    <div class="cell"><img src="flag-graphite-black.jpg" alt=""></div>
+    <div class="cell"><img src="flag-graphite-white.jpg" alt=""></div>
+  </div>
+
+  <h2>The whole board</h2>
+  <p>How quickly the eye finds the last stone among ten numbered ones. Left: honey at main-board size, move 151. Right: walnut at sub-board size, move 150.</p>
+  <div class="row boards top">
+    <div></div>
+    <div class="head">Main board<span>Honey</span></div>
+    <div class="head">Sub-board<span>Walnut</span></div>
+  </div>
+  <div class="row boards" data-choice="today">
+    <div class="label"><b>Today</b></div>
+    <div class="cell"><img src="today-honey-board.jpg" alt=""></div>
+    <div class="cell"><img src="today-walnut-small.jpg" alt=""></div>
+  </div>
+  <div class="row boards" data-choice="wedge">
+    <div class="label"><b>A Corner wedge</b></div>
+    <div class="cell"><img src="wedge-honey-board.jpg" alt=""></div>
+    <div class="cell"><img src="wedge-walnut-small.jpg" alt=""></div>
+  </div>
+  <div class="row boards" data-choice="flag">
+    <div class="label"><b>B Corner flag</b></div>
+    <div class="cell"><img src="flag-honey-board.jpg" alt=""></div>
+    <div class="cell"><img src="flag-walnut-small.jpg" alt=""></div>
+  </div>
+
+  <h2>Why these corners</h2>
+  <ul>
+    <li><b>The centre holds the number</b>, so a mark there is always covered, which is today's problem.</li>
+    <li><b>The upper right is taken</b> by the variation letter badge (interface design 5.4), so A uses the lower right of the stone and B the upper left of the point.</li>
+    <li><b>B sits where the board is lit.</b> The stones' shadows fall to the lower right, so the upper-left gap is clear wood even in a crowded position.</li>
+    <li><b>No red.</b> The second reference picture uses a red flag; in Aji colour is kept for the best candidate (interface design principle 3), so the flag uses the board's ink.</li>
+  </ul>
+</div>
+</body>
+</html>

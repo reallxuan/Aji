@@ -334,18 +334,8 @@ export function MainBoard({
         cssSize={rect.width}
         boardSize={snapshot?.size ?? 19}
         stones={line?.stones ?? snapshot?.stones ?? EMPTY_19}
-        // The game's last-move dot is hidden while a line shows.
-        lastMove={
-          line ||
-          [...numbers, ...tryoutNumbers].some(
-            ({ point }) =>
-              snapshot?.lastMove?.type === 'play' &&
-              point.x === snapshot.lastMove.x &&
-              point.y === snapshot.lastMove.y,
-          )
-            ? null
-            : (snapshot?.lastMove ?? null)
-        }
+        // A line hides the game's last move; the board flags a numbered last stone itself.
+        lastMove={line ? null : (snapshot?.lastMove ?? null)}
         marks={snapshot?.marks}
         badges={badges}
         numbers={numbers}

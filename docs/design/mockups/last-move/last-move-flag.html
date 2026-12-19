@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The corner flag: telling it apart</title>
+<style>
+  :root { --ground:#161618; --panel:#1e1e21; --hairline:#303035; --text:#eceae4; --muted:#a3a19a; --accent:#7fb2ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--ground); color:var(--text); font:14px/1.55 Inter, -apple-system, "PingFang SC", sans-serif; padding:28px 24px 60px; }
+  .wrap { max-width:1400px; margin:0 auto; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:16px; font-weight:600; margin:32px 0 6px; }
+  p { margin:0 0 10px; color:var(--muted); max-width:980px; }
+  p b { color:var(--text); font-weight:600; }
+  .row { display:grid; grid-template-columns:190px repeat(4, minmax(0,1fr)) minmax(0,1.6fr); gap:12px; align-items:start; margin-top:12px; border:2px solid transparent; border-radius:8px; padding:6px; }
+  .row.pick { cursor:pointer; }
+  .row.pick:hover { border-color:var(--hairline); }
+  .row.selected { border-color:var(--accent); }
+  .head { color:var(--text); font-weight:600; font-size:13px; }
+  .head span { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  .label b { display:block; font-size:14px; }
+  .label span { color:var(--muted); font-size:12px; display:block; margin-top:2px; }
+  .label em { color:#e5a06a; font-style:normal; font-size:12px; display:block; margin-top:4px; }
+  img { width:100%; height:auto; display:block; border-radius:3px; }
+</style>
+</head>
+<body>
+<script>window.toggleSelect = window.toggleSelect || ((el) => el.classList.toggle("selected"));</script>
+<div class="wrap">
+  <h1>The corner flag: telling it apart</h1>
+  <p>The owner chose the corner flag (B), but in the board's dark ink it is hard to tell apart: it is the colour of the grid lines and star points, so it reads as part of the board. Each row keeps the flag's place and shape and changes how it stands out. Drawn by Aji's own board code, the last 10 moves numbered. <b>Click the rows you like.</b></p>
+
+  <div class="row">
+    <div></div>
+    <div class="head">Honey<span>Black stone, 151</span></div>
+    <div class="head">Honey<span>White stone, 150</span></div>
+    <div class="head">Walnut<span>Black stone, 151</span></div>
+    <div class="head">Graphite<span>White stone, 150</span></div>
+    <div class="head">Whole board<span>Honey, move 151</span></div>
+  </div>
+
+  <div class="row pick" data-choice="flag" onclick="toggleSelect(this)">
+    <div class="label"><b>B As shown (原样)</b><span>The board's mark ink, the same as the grid lines on the light woods.</span></div>
+    <img src="flag-honey-black.jpg" alt=""><img src="flag-honey-white.jpg" alt=""><img src="flag-walnut-black.jpg" alt=""><img src="flag-graphite-white.jpg" alt=""><img src="flag-honey-board.jpg" alt="">
+  </div>
+
+  <div class="row pick" data-choice="flag-large" onclick="toggleSelect(this)">
+    <div class="label"><b>B1 Larger (加大)</b><span>The same ink, a third larger, so it is a shape rather than a speck.</span></div>
+    <img src="flag-large-honey-black.jpg" alt=""><img src="flag-large-honey-white.jpg" alt=""><img src="flag-large-walnut-black.jpg" alt=""><img src="flag-large-graphite-white.jpg" alt=""><img src="flag-large-honey-board.jpg" alt="">
+  </div>
+
+  <div class="row pick" data-choice="flag-halo" onclick="toggleSelect(this)">
+    <div class="label"><b>B2 Rimmed (描边)</b><span>The board's ink with a thin rim of paper (on the dark boards, of black), which lifts it off the wood and the grid.</span></div>
+    <img src="flag-halo-honey-black.jpg" alt=""><img src="flag-halo-honey-white.jpg" alt=""><img src="flag-halo-walnut-black.jpg" alt=""><img src="flag-halo-graphite-white.jpg" alt=""><img src="flag-halo-honey-board.jpg" alt="">
+  </div>
+
+  <div class="row pick" data-choice="flag-paper" onclick="toggleSelect(this)">
+    <div class="label"><b>B3 Paper (纸色)</b><span>The candidate discs' paper colour, edged in the board's ink on the light woods. Nothing else on the board is that light except white stones.</span></div>
+    <img src="flag-paper-honey-black.jpg" alt=""><img src="flag-paper-honey-white.jpg" alt=""><img src="flag-paper-walnut-black.jpg" alt=""><img src="flag-paper-graphite-white.jpg" alt=""><img src="flag-paper-honey-board.jpg" alt="">
+  </div>
+
+  <div class="row pick" data-choice="flag-cinnabar" onclick="toggleSelect(this)">
+    <div class="label"><b>B4 Cinnabar (朱红)</b><span>The best candidate's ring colour, as in the reference picture.</span><em>Breaks interface principle 3: colour is kept for the best candidate. Choosing it means changing that rule.</em></div>
+    <img src="flag-cinnabar-honey-black.jpg" alt=""><img src="flag-cinnabar-honey-white.jpg" alt=""><img src="flag-cinnabar-walnut-black.jpg" alt=""><img src="flag-cinnabar-graphite-white.jpg" alt=""><img src="flag-cinnabar-honey-board.jpg" alt="">
+  </div>
+</div>
+</body>
+</html>

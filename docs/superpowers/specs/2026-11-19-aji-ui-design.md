@@ -134,7 +134,7 @@ Columns: rank chip, point, win rate, score lead, visits, the share of visits, di
 - Black: matte slate, a small soft highlight toward the upper left.
 - White: shell, a faint diagonal grain, inner shading at the lower edge to show curvature.
 - Both cast two shadows from a light at the upper left: a tight contact shadow and a soft offset one. The contact shadow is what makes a stone sit on the board instead of floating.
-- The last move is marked with a small dot in the centre of the stone.
+- The last move is marked with a small dot in the centre of the stone. When the stone shows a move number, a small rimmed flag on the board at its upper left marks it instead ([last move flag design](2026-12-19-last-move-flag-design.md)).
 
 ### 5.3 Candidate moves
 
