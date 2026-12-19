@@ -2408,7 +2408,8 @@ pub(crate) mod tests {
                 version: "0.1.0".into(),
                 os: OsKind::Macos,
                 arch: "aarch64".into(),
-                board_sync: false,
+                // Fox sync is built only into Windows builds, whatever OS the context names.
+                board_sync: cfg!(windows),
             }))
         );
     }
